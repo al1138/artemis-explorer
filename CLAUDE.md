@@ -30,6 +30,7 @@ Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-test
 - `src/params.ts` — paramKind(key), applyParamEdit(base, key, raw): typed edits of base parameters
 - `src/fx.ts` — fxAlgorithmKey(typ, block): settings block of an FX algorithm
 - `src/sysex-builder.ts` — buildSyx(presets): Uint8Array (upgrades presets before framing)
+- `src/dump.ts` — decodeSyxMessage(msg), groupDumps(payloads): received SysEx sorted into banks and presets
 - `src/library.ts` — named banks, stars, styles, filters, backup manifest (pure)
 - `src/library-store.ts` — IndexedDB / localStorage persistence of the library (browser API)
 - `src/midi.ts` — Web MIDI state and handlers (browser API)

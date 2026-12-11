@@ -1,4 +1,4 @@
-import { parseSyx } from './parser';
+import { decodeSyxMessage, groupDumps } from './dump';
 import { buildSyx, buildBankSyx, splitSyxMessages } from './sysex-builder';
 import type { ArtemisPreset, BankLetter } from './types';
 
@@ -250,50 +250,32 @@ function handleMidiMessage(e: MIDIMessageEvent): void {
 
 function processMidiBuffer(): void {
   if (!midiBuffer.length || !callbacks) return;
-
-  let bankLetter: BankLetter | null = null;
-  let presetMessages = midiBuffer;
-
-  if (midiBuffer.length >= 2) {
-    const firstPayload = midiBuffer[0]!.slice(6, midiBuffer[0]!.length - 1);
-    const firstTxt = new TextDecoder().decode(firstPayload);
-    try {
-      const hdr = JSON.parse(firstTxt) as unknown;
-      if (hdr !== null && typeof hdr === 'object' && 'BankBackup' in hdr) {
-        const bankNum = parseInt(String((hdr as Record<string, unknown>)['BankBackup']));
-        if (bankNum >= 0 && bankNum < 8) bankLetter = BANK_LETTERS[bankNum] ?? null;
-        presetMessages = midiBuffer.slice(1);
-      } else if (hdr === 'PresetBackup') {
-        presetMessages = midiBuffer.slice(1);
-      }
-    } catch { /* not a recognized header */ }
-  }
-
-  const total = presetMessages.reduce((s, m) => s + m.length, 0);
-  const combined = new Uint8Array(total);
-  let off = 0;
-  for (const m of presetMessages) { combined.set(m, off); off += m.length; }
-
-  const presets = parseSyx(combined.buffer as ArrayBuffer);
-  if (!presets.length) {
-    setStatus(`Received ${midiBuffer.length} SysEx messages but could not parse any presets.`);
+  const count = midiBuffer.length;
+  const dumps = groupDumps(midiBuffer.map(decodeSyxMessage));
+  midiBuffer = [];
+  if (!dumps.length) {
+    setStatus(`Received ${count} SysEx messages but could not parse any presets.`);
     return;
   }
 
-  if (presets.length >= 64) {
-    const target = bankLetter ?? findFreeBank();
-    callbacks.onBankLoaded(target, presets.slice(0, 64));
-    setStatus(`Bank ${target} loaded! <span class="count">${presets.length}</span> presets received via MIDI.`);
-  } else {
-    const activeBank = callbacks.getActiveBank();
-    if (!activeBank) return;
-    const slot = callbacks.getActivePresetIdx();
-    callbacks.onPresetLoaded(activeBank, slot, presets[0]!);
-    const slotName = activeBank + String(slot + 1).padStart(2, '0');
-    setStatus(`Preset received → <span class="count">${slotName}</span>`);
+  // Exports started back to back arrive together: handle each dump in turn.
+  const report: string[] = [];
+  for (const dump of dumps) {
+    if (dump.kind === 'bank') {
+      const target = dump.bank ?? findFreeBank();
+      callbacks.onBankLoaded(target, dump.presets);
+      report.push(`Bank ${target} loaded! <span class="count">64</span> presets received via MIDI.`);
+    } else if (dump.kind === 'incomplete') {
+      report.push(`Bank ${dump.bank ?? '?'} arrived incomplete (<span class="count">${dump.received}/64</span>) and was not kept — export it again.`);
+    } else {
+      const activeBank = callbacks.getActiveBank();
+      if (!activeBank) continue;
+      const slot = callbacks.getActivePresetIdx();
+      callbacks.onPresetLoaded(activeBank, slot, dump.preset);
+      report.push(`Preset received → <span class="count">${activeBank + String(slot + 1).padStart(2, '0')}</span>`);
+    }
   }
-
-  midiBuffer = [];
+  setStatus(report.join('<br>'));
 }
 
 function findFreeBank(): BankLetter {

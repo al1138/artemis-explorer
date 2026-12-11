@@ -13,7 +13,7 @@ import {
 import type { LibraryBank, PresetMeta, Workspace } from './library';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
-  initMidi, initMidiCallbacks, toggleListen, clearMidiBuffer,
+  initMidi, initMidiCallbacks, toggleListen, startListening, stopListening, clearMidiBuffer,
   populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, updateMidiDots,
 } from './midi';
 import type { ArtemisPreset, BankLetter, BankSource, ViewName, ModSource } from './types';
@@ -45,6 +45,8 @@ const DIRTY_PRESETS = new Set<string>(); // keys: "A:3"
 const LIBRARY = new Map<string, LibraryBank>();
 let workspace: Workspace = {};
 let libraryError: string | null = null;
+/** Set while the guided backup of the whole machine is running: the banks received so far. */
+let backupReceived: Set<BankLetter> | null = null;
 
 function clearDirtyBank(letter: BankLetter): void {
   DIRTY_BANKS.delete(letter);
@@ -825,7 +827,8 @@ function renderLibrary(): void {
     '<p>Banks received from the Artemis or loaded from files are kept here, in this browser, with your stars and styles. ' +
     'A factory bank joins the library the first time you edit or rate one of its presets.</p>' +
     '<p class="help-note">The library lives in this browser only, for this address. Download a backup regularly: it is the copy that survives a cleared browser or a new computer.</p>' +
-    '<div class="lib-actions"><button class="hdr-btn" onclick="downloadLibrary()">Download backup (.zip)</button>' +
+    '<div class="lib-actions"><button class="hdr-btn factory-btn" onclick="startArtemisBackup()">Backup Artemis</button>' +
+    '<button class="hdr-btn" onclick="downloadLibrary()">Download backup (.zip)</button>' +
     `<button class="hdr-btn" onclick="document.getElementById('libraryInput').click()">Restore backup</button></div>`;
   if (libraryError) html += `<p class="lib-error">Browser storage is not working, so nothing is being kept: ${escHtml(libraryError)}</p>`;
   if (!banks.length) html += '<p class="lib-empty">No banks yet. Use Listen and export a bank from the Artemis, or Load .syx.</p>';
@@ -954,6 +957,61 @@ async function handleLibraryFile(e: Event): Promise<void> {
   renderView();
 }
 
+// ---------------------------------------------------------------------------
+// Backup of the whole machine: one click here, then eight exports on the
+// Artemis (it has no command to export on request). Each bank is recognised
+// by its header, filed in the library, and the backup .zip is downloaded
+// when all eight are in.
+// ---------------------------------------------------------------------------
+function selectArtemisInput(): boolean {
+  const sel = document.getElementById('midiPortSelect') as HTMLSelectElement | null;
+  if (!sel) return false;
+  if (!sel.value) {
+    const artemis = Array.from(sel.options).find(o => o.value && /artemis/i.test(o.textContent ?? ''));
+    if (artemis) sel.value = artemis.value;
+  }
+  updateMidiDots();
+  return sel.value !== '';
+}
+
+function startArtemisBackup(): void {
+  if (!selectArtemisInput()) {
+    alert('Connect the Artemis by USB and choose it in the IN menu of the MIDI bar, then start the backup again.');
+    return;
+  }
+  if (!isListening()) startListening();
+  if (!isListening()) return;
+  backupReceived = new Set();
+  document.getElementById('libraryOverlay')?.classList.remove('open');
+  document.getElementById('backupOverlay')?.classList.add('open');
+  renderBackup();
+}
+
+function renderBackup(): void {
+  const el = document.getElementById('backupModal');
+  if (!el || !backupReceived) return;
+  const got = backupReceived;
+  const next = BANK_LETTERS.find(l => !got.has(l));
+  const chips = BANK_LETTERS.map(l => `<div class="bk-chip${got.has(l) ? ' done' : ''}">${l}${got.has(l) ? ' ✓' : ''}</div>`).join('');
+  el.innerHTML = '<h2>Backup Artemis</h2>' +
+    '<p>The app is listening. The Artemis only exports when asked from its own menu, so do this on the machine for each bank:</p>' +
+    '<ol><li>Open the menu and go to <strong>EXPORT</strong>.</li>' +
+    `<li>Choose <strong>BANK ${next ?? 'A'}</strong> and wait for its letter to turn green below.</li>` +
+    '<li>Repeat for the other banks, in any order.</li></ol>' +
+    `<div class="bk-chips">${chips}</div>` +
+    `<p class="help-note" id="backupStatus">${got.size} of 8 banks received.</p>` +
+    '<p>Each bank is filed in the Library as it arrives. When all eight are in, the backup .zip downloads by itself.</p>' +
+    `<div class="lib-actions"><button class="hdr-btn" onclick="finishArtemisBackup(true)"${got.size ? '' : ' disabled'}>Stop and download what was received</button>` +
+    '<button class="hdr-btn" onclick="finishArtemisBackup(false)">Cancel</button></div>';
+}
+
+function finishArtemisBackup(download: boolean): void {
+  backupReceived = null;
+  document.getElementById('backupOverlay')?.classList.remove('open');
+  if (isListening()) stopListening();
+  if (download) void downloadLibrary();
+}
+
 function toggleHelpModal(): void {
   document.getElementById('helpOverlay')?.classList.toggle('open');
 }
@@ -1001,6 +1059,7 @@ Object.assign(window, {
   setPresetStars, setPresetStyle,
   toggleLibrary, openLibraryBank, renameLibraryBank, downloadLibraryBank, deleteLibraryBank,
   downloadLibrary, handleLibraryFile,
+  startArtemisBackup, finishArtemisBackup,
   updateMidiDots,
 });
 
@@ -1013,6 +1072,11 @@ initMidiCallbacks({
     clearDirtyBank(letter);
     renderBankTabs();
     switchBank(letter);
+    if (backupReceived) {
+      backupReceived.add(letter);
+      renderBackup();
+      if (backupReceived.size === BANK_LETTERS.length) finishArtemisBackup(true);
+    }
   },
   onPresetLoaded(letter, slot, preset) {
     if (!BANKS[letter]) BANKS[letter] = [];
@@ -1038,6 +1102,8 @@ initMidiCallbacks({
   onStatus(html) {
     const el = document.getElementById('midiStatus');
     if (el) el.innerHTML = html;
+    const backupEl = backupReceived ? document.getElementById('backupStatus') : null;
+    if (backupEl) backupEl.innerHTML = html;
   },
   getActiveBank: () => activeBank,
   getActivePresetIdx: () => activePresetIdx,

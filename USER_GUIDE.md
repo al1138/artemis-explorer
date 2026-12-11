@@ -110,7 +110,17 @@ Click **Library** in the header to see all saved banks. For each one you can:
 
 **Load Factory** puts the factory bank back in the current tab; the bank it replaces stays in the library.
 
-### Backing up
+### Backing up the whole Artemis
+
+**Backup Artemis** (in the MIDI bar and in the Library panel) saves all eight banks in one go:
+
+1. Connect the Artemis by USB and click **Backup Artemis**. The app selects the Artemis input and starts listening.
+2. On the Artemis, open the menu, go to **EXPORT** and choose **BANK A**. Its letter turns green in the app.
+3. Repeat for **BANK B** to **BANK H**, in any order.
+
+Each bank is filed in the library as it arrives, and the backup `.zip` downloads by itself after the eighth. The exports have to be started on the machine: the Artemis has no command to export on request. A bank that arrives cut short is not kept; export it again.
+
+### Backing up the library
 
 The library exists only in this browser, for this web address. Clearing the browser's data erases it.
 

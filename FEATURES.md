@@ -27,6 +27,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Effect settings editable (algorithm, mix and per-algorithm settings are written inside their effect block); bipolar sliders for -1..1 parameters; Seq/Arp shown read-only
 - Send Bank refuses an incomplete bank; non-ASCII preset names are escaped so they can be sent over SysEx
 - Library — banks kept in the browser (IndexedDB) under a name, restored on reload; open in any tab, rename, delete, download; backup and restore as one .zip (`library.json` + one `.syx` per bank)
+- Backup Artemis — guided capture of all eight banks into the library, then automatic .zip download; back-to-back exports are split per bank and interrupted banks are rejected
 - Stars (1–5) and style per preset, stored beside the presets (never sent to the machine); filters in the sidebar, columns in the table view
 - Sidebar preset names no longer include category suffix (badge already shows it)
 

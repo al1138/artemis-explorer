@@ -195,6 +195,10 @@ table.data tr.active td{color:var(--text)}
 .lib-delete:hover{color:var(--orange);border-color:var(--orange)}
 .lib-error{color:var(--orange)}
 .lib-empty{color:var(--text-muted)}
+.bk-chips{display:flex;gap:8px;margin:18px 0}
+.bk-chip{flex:1;text-align:center;padding:10px 0;border:1px solid var(--border-hi);border-radius:4px;font-family:'JetBrains Mono',monospace;font-size:13px;color:var(--text-muted)}
+.bk-chip.done{border-color:var(--green);color:var(--green);background:rgba(74,222,128,.08)}
+.hdr-btn:disabled{opacity:.35;cursor:default}
 @media(max-width:900px){.sidebar{width:200px}.detail-grid{grid-template-columns:1fr}.credit{display:none}}
 </style>
 </head>
@@ -250,6 +254,7 @@ table.data tr.active td{color:var(--text)}
     <select class="mf-select" id="midiPortSelect" onchange="updateMidiDots()"><option value="">— Select Input —</option></select>
     <button class="mf-btn listen-btn" id="listenBtn" onclick="toggleListen()" disabled>Listen</button>
     <button class="mf-btn" id="clearMidiBtn" onclick="clearMidiBuffer()" disabled>Clear</button>
+    <button class="mf-btn" id="backupBtn" onclick="startArtemisBackup()" title="Save all eight banks of the Artemis to the library and to a .zip">Backup Artemis</button>
   </div>
   <div class="mf-sep"></div>
   <div class="mf-section">
@@ -307,6 +312,7 @@ table.data tr.active td{color:var(--text)}
   <p>Banks received from the Artemis or loaded from files are kept in the <strong>Library</strong>, in this browser, and are still there after a reload. A factory bank joins the library the first time you edit or rate one of its presets. The name of the bank in the current tab is shown above the preset list.</p>
   <ul>
     <li><strong>Library</strong> (header) — open a saved bank in the current tab, rename it, download it, or delete it.</li>
+    <li><strong>Backup Artemis</strong> (MIDI bar or Library) — saves the whole machine: the app listens, you export BANK A to H from the Artemis menu, each bank is filed in the library, and the backup .zip downloads once all eight are in.</li>
     <li><strong>Download backup</strong> — one .zip with every bank and your stars and styles. The library lives only in this browser: keep a backup.</li>
     <li><strong>Stars</strong> — click the stars next to the preset name; click the current rating again to clear it.</li>
     <li><strong>Style</strong> — guessed from the sound (Auto) until you pick one in the menu next to the stars.</li>
@@ -327,6 +333,11 @@ table.data tr.active td{color:var(--text)}
   <p><strong>Download All</strong> exports every loaded bank as a <code>.zip</code> containing one <code>.syx</code> file per bank, including any in-memory edits.</p>
 </div>
 </div>
+
+<div class="help-overlay" id="backupOverlay">
+<div class="help-modal" id="backupModal"></div>
+</div>
+<span style="display:none" onclick="finishArtemisBackup(true)"></span>
 
 <div class="help-overlay" id="libraryOverlay" onclick="if(event.target===this)toggleLibrary()">
 <div class="help-modal" id="libraryModal"></div>
