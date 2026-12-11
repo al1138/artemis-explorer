@@ -1,5 +1,5 @@
 import { parseSyx } from './parser';
-import { presetDisplayName, STYLES } from './classifier';
+import { presetDisplayName, sequenceKind, STYLES } from './classifier';
 import { buildSyx, isCompleteBank } from './sysex-builder';
 import { resolveBankTarget } from './bank-target';
 import { MOD_SOURCES } from './schema';
@@ -8,9 +8,10 @@ import { fxAlgorithmKey } from './fx';
 import {
   createLibraryBank, uniqueBankName, bankNameFromFile, receivedBankName, pruneWorkspace,
   setStars, setStyle, presetStyle, bankSummary, matchesFilter,
+  setOrigin, setBankOrigin, presetOrigin, ORIGINS,
   buildManifest, restoreFromManifest, MANIFEST_FILE,
 } from './library';
-import type { LibraryBank, PresetMeta, Workspace } from './library';
+import type { LibraryBank, PresetMeta, PresetOrigin, Workspace } from './library';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
   initMidi, initMidiCallbacks, toggleListen, startListening, stopListening, clearMidiBuffer,
@@ -150,6 +151,16 @@ function metaFor(letter: BankLetter | null, slot: number): PresetMeta | undefine
   return tabLibraryBank(letter)?.meta[slot] ?? undefined;
 }
 
+const ORIGIN_LABELS: Record<PresetOrigin, string> = { factory: 'Factory', personal: 'Personal', purchased: 'Purchased' };
+const ORIGIN_BADGES: Record<PresetOrigin, string> = { factory: 'F', personal: 'P', purchased: '$' };
+
+/** Where the preset in a tab's slot comes from; a tab outside the library shows a bundled factory bank. */
+function originFor(letter: BankLetter | null, slot: number): PresetOrigin | null {
+  const bank = tabLibraryBank(letter);
+  if (bank) return presetOrigin(bank, slot);
+  return letter && BANKS[letter] ? 'factory' : null;
+}
+
 function libraryNames(except?: LibraryBank): string[] {
   return [...LIBRARY.values()].filter(b => b !== except).map(b => b.name);
 }
@@ -196,7 +207,10 @@ function ensureInLibrary(letter: BankLetter): LibraryBank | undefined {
   const existing = tabLibraryBank(letter);
   if (existing) return existing;
   const presets = BANKS[letter];
-  return presets ? addToLibrary(letter, `Factory ${letter}`, presets) : undefined;
+  if (!presets) return undefined;
+  const bank = addToLibrary(letter, `Factory ${letter}`, presets);
+  setBankOrigin(bank, 'factory');
+  return bank;
 }
 
 async function restoreLibrary(): Promise<void> {
@@ -223,6 +237,7 @@ const TABLE_COLS = [
   { k: '_name',  l: 'Name',    fn: (p: ArtemisPreset, i: number) => presetDisplayName(p, activeBank ?? 'A', i), num: false },
   { k: '_stars', l: '★',     fn: (_: ArtemisPreset, i: number) => '★'.repeat(metaFor(activeBank, i)?.stars ?? 0), num: false },
   { k: '_style', l: 'Style', fn: (p: ArtemisPreset, i: number) => presetStyle(p, metaFor(activeBank, i)), num: false },
+  { k: '_origin', l: 'Origin', fn: (_: ArtemisPreset, i: number) => { const o = originFor(activeBank, i); return o ? ORIGIN_LABELS[o] : '—'; }, num: false },
   { k: 'play_mode', l: 'Mode', fn: (p: ArtemisPreset) => MODES[(p.base?.play_mode ?? '')] ?? (p.base?.play_mode ?? ''), num: false },
   { k: 'vco_morph', l: 'Wave', fn: (p: ArtemisPreset) => p.base?.vco_morph, num: true },
   { k: 'vco_pw',    l: 'PW',   fn: (p: ArtemisPreset) => p.base?.vco_pw, num: true },
@@ -355,7 +370,9 @@ function renderSidebar(): void {
     const name = presetDisplayName(p, activeBank!, i);
     const mode = MODES[b.play_mode ?? ''] ?? b.play_mode ?? '?';
     const style = presetStyle(p, meta);
-    if (!matchesFilter(p, meta, filter)) return '';
+    const origin = originFor(activeBank, i);
+    const seq = sequenceKind(p);
+    if (!matchesFilter(p, meta, filter, origin)) return '';
     if (query && ![name, mode, style].some(t => t.toLowerCase().includes(query))) return '';
     const isActive = i === activePresetIdx;
     const isCompare = compareSelection.includes(i);
@@ -365,13 +382,14 @@ function renderSidebar(): void {
       bars.map(v => `<div class="preset-mini-bar" style="height:${Math.max(2, v * 14)}px;background:${v > 0.5 ? '#fff' : '#333'}"></div>`).join('') +
       '</div>';
     const dirtyDot = isDirtyPreset ? '<span class="preset-dirty">●</span>' : '';
-    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${escHtml(name)}${dirtyDot}<div class="preset-style">${escHtml(style)}${meta?.stars ? ` <span class="preset-stars">${'★'.repeat(meta.stars)}</span>` : ''}</div></div>${miniHtml}<div class="preset-mode-badge">${mode}</div></div>`;
+    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${escHtml(name)}${dirtyDot}<div class="preset-style">${escHtml(style)}${seq ? ` · ${seq === 'Arp' ? 'ARP' : 'SEQ'}` : ''}${meta?.stars ? ` <span class="preset-stars">${'★'.repeat(meta.stars)}</span>` : ''}</div></div>${miniHtml}${origin ? `<div class="preset-origin ${origin}" title="${ORIGIN_LABELS[origin]}">${ORIGIN_BADGES[origin]}</div>` : ''}<div class="preset-mode-badge">${mode}</div></div>`;
   }).join('');
 }
 
-function currentFilter(): { minStars: number; style: string } {
+function currentFilter(): { minStars: number; style: string; origin?: PresetOrigin } {
   const value = (id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.value ?? '';
-  return { minStars: Number(value('starFilter')) || 0, style: value('styleFilter') };
+  const origin = ORIGINS.find(o => o === value('originFilter'));
+  return { minStars: Number(value('starFilter')) || 0, style: value('styleFilter'), ...(origin ? { origin } : {}) };
 }
 
 function filterList(): void {
@@ -446,7 +464,14 @@ function renderDetail(): void {
     `<option value="">Auto · ${escHtml(presetStyle(p, null))}</option>` +
     STYLES.map(s => `<option value="${escHtml(s)}"${meta?.style === s ? ' selected' : ''}>${escHtml(s)}</option>`).join('') +
     '</select>';
-  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
+  const bankOrigin = tabLibraryBank(activeBank) ? tabLibraryBank(activeBank)!.origin : 'factory';
+  const originHtml = `<select class="style-select" title="Origin" onchange="setPresetOrigin(this.value)">` +
+    `<option value="">${bankOrigin ? `Bank · ${ORIGIN_LABELS[bankOrigin]}` : 'Origin unknown'}</option>` +
+    ORIGINS.map(o => `<option value="${o}"${meta?.origin === o ? ' selected' : ''}>${ORIGIN_LABELS[o]}</option>`).join('') +
+    '</select>';
+  const seqKind = sequenceKind(p);
+  const seqNote = seqKind ? ` · ${seqKind === 'Arp' ? 'Arpeggio' : 'Sequence'} stored` : '';
+  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}${originHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} ${seqNote} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
 
   for (const s of SECTIONS) {
     let rows = '';
@@ -569,7 +594,7 @@ function renderTable(): void {
   let filtered = presets.map((p, i) => ({ p, i }));
   if (filterMode) filtered = filtered.filter(({ p }) => p.base?.play_mode === filterMode);
   const starStyle = currentFilter();
-  filtered = filtered.filter(({ p, i }) => matchesFilter(p, metaFor(activeBank, i), starStyle));
+  filtered = filtered.filter(({ p, i }) => matchesFilter(p, metaFor(activeBank, i), starStyle, originFor(activeBank, i)));
 
   if (sortCol !== null) {
     const col = TABLE_COLS[sortCol];
@@ -804,6 +829,23 @@ function setPresetStars(n: number): void {
   refreshAfterMetaChange();
 }
 
+function setPresetOrigin(value: string): void {
+  const bank = activeBank ? ensureInLibrary(activeBank) : undefined;
+  if (!bank) return;
+  setOrigin(bank, activePresetIdx, ORIGINS.find(o => o === value) ?? null);
+  persist(bank);
+  refreshAfterMetaChange();
+}
+
+function setLibraryBankOrigin(id: string, value: string): void {
+  const bank = LIBRARY.get(id);
+  if (!bank) return;
+  setBankOrigin(bank, ORIGINS.find(o => o === value) ?? null);
+  persist(bank);
+  renderLibrary();
+  refreshAfterMetaChange();
+}
+
 function setPresetStyle(style: string): void {
   const bank = activeBank ? ensureInLibrary(activeBank) : undefined;
   if (!bank) return;
@@ -842,6 +884,8 @@ function renderLibrary(): void {
       ...(open.length ? [`open in tab ${open.join(', ')}`] : []),
     ].join(' · ');
     html += `<div class="lib-row${open.length ? ' open' : ''}"><div class="lib-main"><div class="lib-name">${escHtml(b.name)}</div><div class="lib-info">${info}</div></div>` +
+      `<select class="style-select" title="Where this bank's presets come from" onchange="setLibraryBankOrigin('${b.id}',this.value)"><option value="">Origin unknown</option>` +
+      ORIGINS.map(o => `<option value="${o}"${b.origin === o ? ' selected' : ''}>${ORIGIN_LABELS[o]}</option>`).join('') + '</select>' +
       `<button class="hdr-btn" onclick="openLibraryBank('${b.id}')">${open.length ? 'Show' : `Open in ${activeBank ?? 'A'}`}</button>` +
       `<button class="hdr-btn" onclick="renameLibraryBank('${b.id}')">Rename</button>` +
       `<button class="hdr-btn" onclick="downloadLibraryBank('${b.id}')">.syx</button>` +
@@ -1056,7 +1100,7 @@ Object.assign(window, {
   loadFactoryBank, downloadAll, handleFiles,
   setModTab,
   toggleEditMode, setParam, setPresetName,
-  setPresetStars, setPresetStyle,
+  setPresetStars, setPresetStyle, setPresetOrigin, setLibraryBankOrigin,
   toggleLibrary, openLibraryBank, renameLibraryBank, downloadLibraryBank, deleteLibraryBank,
   downloadLibrary, handleLibraryFile,
   startArtemisBackup, finishArtemisBackup,

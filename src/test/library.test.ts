@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   createLibraryBank, uniqueBankName, bankNameFromFile, receivedBankName, pruneWorkspace,
   setStars, setStyle, presetStyle, bankSummary, matchesFilter,
+  setOrigin, setBankOrigin, presetOrigin, ORIGINS,
   buildManifest, restoreFromManifest,
 } from '../library';
 import { STYLES, classifyPreset } from '../classifier';
@@ -99,6 +100,62 @@ describe('style', () => {
     expect(STYLES).toContain(classifyPreset(BASS));
     expect(STYLES).toContain(classifyPreset({}));
     expect(new Set(STYLES).size).toBe(STYLES.length);
+  });
+});
+
+describe('origin', () => {
+  it('offers factory, personal and purchased', () => {
+    expect(ORIGINS).toEqual(['factory', 'personal', 'purchased']);
+  });
+
+  it('is unknown until someone says', () => {
+    expect(presetOrigin(bank(), 0)).toBeNull();
+  });
+
+  it('is set for a whole bank at once', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased');
+    expect(presetOrigin(b, 0)).toBe('purchased');
+    expect(presetOrigin(b, 1)).toBe('purchased');
+  });
+
+  it('can differ for one preset: a personal sound saved in a factory bank', () => {
+    const b = bank();
+    setBankOrigin(b, 'factory');
+    setOrigin(b, 1, 'personal');
+    expect(presetOrigin(b, 0)).toBe('factory');
+    expect(presetOrigin(b, 1)).toBe('personal');
+  });
+
+  it('follows the bank again when the preset choice is cleared', () => {
+    const b = bank();
+    setBankOrigin(b, 'factory');
+    setOrigin(b, 1, 'personal');
+    setOrigin(b, 1, null);
+    expect(presetOrigin(b, 1)).toBe('factory');
+    setBankOrigin(b, null);
+    expect(presetOrigin(b, 1)).toBeNull();
+  });
+
+  it('filters on origin, bank default included', () => {
+    const b = bank();
+    setBankOrigin(b, 'factory');
+    setOrigin(b, 1, 'personal');
+    const kept = (origin: 'factory' | 'personal') =>
+      [0, 1].filter(i => matchesFilter(b.presets[i]!, b.meta[i], { origin }, presetOrigin(b, i)));
+    expect(kept('factory')).toEqual([0]);
+    expect(kept('personal')).toEqual([1]);
+  });
+
+  it('is kept in a backup, for the bank and for single presets', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased');
+    setOrigin(b, 1, 'personal');
+    const manifest = JSON.parse(JSON.stringify(buildManifest([b])));
+    expect(manifest.banks[0].origin).toBe('purchased');
+    const [restored] = restoreFromManifest(manifest, { 'My sounds.syx': [PAD, BASS] });
+    expect(presetOrigin(restored!, 0)).toBe('purchased');
+    expect(presetOrigin(restored!, 1)).toBe('personal');
   });
 });
 

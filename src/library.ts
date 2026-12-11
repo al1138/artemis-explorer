@@ -7,11 +7,17 @@ import type { ArtemisPreset, BankLetter } from './types';
  * Ratings and styles live beside the presets (`meta[slot]`), never inside
  * them, so nothing the machine does not know is ever sent to it.
  */
+/** Where a sound comes from. */
+export type PresetOrigin = 'factory' | 'personal' | 'purchased';
+export const ORIGINS: PresetOrigin[] = ['factory', 'personal', 'purchased'];
+
 export interface PresetMeta {
   /** 1 to 5; absent when not rated. */
   stars?: number;
   /** Style chosen by the user; absent to use the automatic one. */
   style?: string;
+  /** Origin of this preset when it differs from its bank's; absent to follow the bank. */
+  origin?: PresetOrigin;
 }
 
 export interface LibraryBank {
@@ -20,6 +26,8 @@ export interface LibraryBank {
   presets: ArtemisPreset[];
   /** Same indices as `presets`; slots may be empty. */
   meta: Array<PresetMeta | null | undefined>;
+  /** Origin of the bank's presets unless a preset says otherwise; absent when unknown. */
+  origin?: PresetOrigin;
   createdAt: string;
   updatedAt: string;
 }
@@ -80,6 +88,21 @@ export function setStyle(bank: LibraryBank, slot: number, style: string | null):
   if (style) meta.style = style; else delete meta.style;
 }
 
+/** Say where every preset of a bank comes from; null for unknown. */
+export function setBankOrigin(bank: LibraryBank, origin: PresetOrigin | null): void {
+  if (origin) bank.origin = origin; else delete bank.origin;
+}
+
+/** Say where one preset comes from; null to follow its bank again. */
+export function setOrigin(bank: LibraryBank, slot: number, origin: PresetOrigin | null): void {
+  const meta = metaAt(bank, slot);
+  if (origin) meta.origin = origin; else delete meta.origin;
+}
+
+export function presetOrigin(bank: LibraryBank, slot: number): PresetOrigin | null {
+  return bank.meta[slot]?.origin ?? bank.origin ?? null;
+}
+
 export function presetStyle(preset: ArtemisPreset, meta: PresetMeta | null | undefined): string {
   return meta?.style ?? classifyPreset(preset);
 }
@@ -97,9 +120,14 @@ export function bankSummary(bank: LibraryBank): { count: number; rated: number; 
 export interface PresetFilter {
   minStars?: number;
   style?: string;
+  origin?: PresetOrigin;
 }
 
-export function matchesFilter(preset: ArtemisPreset, meta: PresetMeta | null | undefined, filter: PresetFilter): boolean {
+/** `origin` is the preset's effective origin (see presetOrigin), needed only to filter on it. */
+export function matchesFilter(
+  preset: ArtemisPreset, meta: PresetMeta | null | undefined, filter: PresetFilter, origin: PresetOrigin | null = null,
+): boolean {
+  if (filter.origin && origin !== filter.origin) return false;
   if (filter.minStars && (meta?.stars ?? 0) < filter.minStars) return false;
   if (filter.style && presetStyle(preset, meta) !== filter.style) return false;
   return true;
@@ -115,6 +143,7 @@ export interface ManifestEntry {
   id: string;
   name: string;
   file: string;
+  origin?: PresetOrigin;
   createdAt: string;
   updatedAt: string;
   meta: Array<PresetMeta | null>;
@@ -131,7 +160,7 @@ function safeFileStem(name: string): string {
 }
 
 function isEmptyMeta(m: PresetMeta | null | undefined): boolean {
-  return !m || (m.stars === undefined && m.style === undefined);
+  return !m || (m.stars === undefined && m.style === undefined && m.origin === undefined);
 }
 
 export function buildManifest(banks: LibraryBank[]): LibraryManifest {
@@ -141,6 +170,7 @@ export function buildManifest(banks: LibraryBank[]): LibraryManifest {
     stems.push(stem);
     return {
       id: b.id, name: b.name, file: `${stem}.syx`,
+      ...(b.origin ? { origin: b.origin } : {}),
       createdAt: b.createdAt, updatedAt: b.updatedAt,
       meta: Array.from({ length: b.meta.length }, (_, i) => (isEmptyMeta(b.meta[i]) ? null : { ...b.meta[i] })),
     };
@@ -163,6 +193,7 @@ export function restoreFromManifest(manifest: unknown, presetsByFile: Record<str
     if (!presets) continue;
     banks.push({
       id: e.id, name: e.name, presets, meta: Array.isArray(e.meta) ? e.meta : [],
+      ...(e.origin && ORIGINS.includes(e.origin) ? { origin: e.origin } : {}),
       createdAt: e.createdAt, updatedAt: e.updatedAt,
     });
   }

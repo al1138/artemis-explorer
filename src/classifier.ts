@@ -2,84 +2,92 @@ import type { ArtemisPreset } from './types';
 
 /** Every style classifyPreset can return, grouped as a player would browse them. */
 export const STYLES = [
-  'Sub Bass', 'Bass', 'Lead', 'Sync Lead', 'Aggressive Lead', 'Mono',
+  'Sub Bass', 'Bass', 'Lead', 'Sync Lead', 'Aggressive Lead',
   'Pad', 'Ambient Pad', 'Evolving Pad', 'Drone',
   'Keys', 'Pluck', 'Stab', 'Motion', 'Poly',
-  'Sequence', 'Arp', 'Synth',
+  'Synth',
 ];
 
-export function classifyPreset(p: ArtemisPreset): string {
-  const b = p.base ?? {};
+function sequenceNotes(p: ArtemisPreset): number[] {
+  const sq = p.base?.seq?.sequencer;
+  const steps = sq?.steps?.slice(0, sq.length ?? sq.steps.length) ?? [];
+  return steps.flatMap(st => (st.notes ?? []).map(n => n.note));
+}
 
-  // Envelope shape
+/** Whether a preset plays a stored sequence or an arpeggio. Independent of its style. */
+export function sequenceKind(p: ArtemisPreset): 'Sequence' | 'Arp' | null {
+  const typ = p.base?.seq?.typ;
+  if (typ === 'Arpeggiator') return 'Arp';
+  if (typ === 'Sequencer' && sequenceNotes(p).length > 0) return 'Sequence';
+  return null;
+}
+
+/**
+ * Guess what kind of sound a preset is from its settings.
+ *
+ * The style describes the sound itself: a pad stays a pad whether or not a
+ * sequence is stored with it (see sequenceKind for that).
+ */
+export function classifyPreset(p: ArtemisPreset): string {
+  const b = p.base;
+  if (!b) return 'Synth';
+
+  // Amp envelope
   const a = b.vca_eg_a ?? 0;
   const d = b.vca_eg_d ?? 0;
   const s = b.vca_eg_s ?? 0;
   const r = b.vca_eg_r ?? 0;
-  const longEnv  = a > 0.3 && r > 0.3;
-  const shortEnv = a < 0.1 && d < 0.3 && r < 0.25;
-  const pluckEnv = a < 0.05 && d > 0.15 && d < 0.7 && s < 0.3;
-  const droneEnv = s > 0.8 && r > 0.5;
+  const fastAttack = a < 0.1;
 
-  // Filter
+  // Filter and its envelope
   const cut = b.lpf_cut ?? 0;
+  const egAmount = b.lpf_cut_eg_amount ?? 0;
+  // The filter starts open and snaps shut: plucked, even if the amp sustains.
+  const filterPluck = cut < 0.4 && egAmount > 0.3 && (b.eg_a ?? 0) < 0.1 && (b.eg_s ?? 0) < 0.4;
+  const bright = cut > 0.5;
 
-  // Oscillator
-  const sub    = b.vco_sub_noise ?? 0;
-  const sync   = b.vco_sync ?? false;
-  const fm     = b.vco_fm ?? 0;
+  // The sound dies away while the key is held
+  const percussive = fastAttack && (s < 0.5 || filterPluck);
+  const decayTime = s < 0.5 ? d : (b.eg_d ?? 0);
 
-  // LFO modulation depth
-  const lfo1vco   = b.lfo_1_vco_amount ?? 0;
-  const lfo1vcf   = b.lfo_1_vcf_amount ?? 0;
-  const lfo2morph = b.lfo_2_morph_amount ?? 0;
-  const heavyLfo  = Math.abs(lfo1vco) > 0.1 || Math.abs(lfo1vcf) > 0.15 || Math.abs(lfo2morph) > 0.1;
+  // Movement
+  const heavyLfo = Math.abs(b.lfo_1_vco_amount ?? 0) > 0.1 ||
+    Math.abs(b.lfo_1_vcf_amount ?? 0) > 0.15 ||
+    Math.abs(b.lfo_2_morph_amount ?? 0) > 0.1;
 
-  // Spread / voice mode
-  const spread  = b.spread ?? 0;
-  const mode    = b.play_mode ?? 'Poly';
-  const isMono  = mode === 'Mono' || mode === 'Unison';
-  const isPoly  = mode === 'Poly';
+  // Effects
+  const revMix = b.reverbs?.mix ?? 0;
+  const modMix = b.modulations?.mix ?? 0;
+  const distorted = (b.distortions?.mix ?? 0) > 0.2 && (b.distortions?.gain ?? 0) > 0.2;
 
-  // FX mix levels
-  const revMix  = b.reverbs?.mix ?? 0;
-  const modMix  = b.modulations?.mix ?? 0;
-  const hasFX   = revMix > 0.2 || modMix > 0.2 || (b.delays?.mix ?? 0) > 0.2;
+  const mode = b.play_mode ?? 'Poly';
+  const isMono = mode === 'Mono' || mode === 'Unison';
 
-  // Distortion
-  const distMix  = b.distortions?.mix ?? 0;
-  const distGain = b.distortions?.gain ?? 0;
+  if (s > 0.8 && r > 0.5 && revMix > 0.3) return 'Drone';
 
-  // Sequencer / arp
-  const seq = b.seq;
-  const seqTyp = seq?.typ ?? '';
-  const hasSeq = seqTyp === 'Sequencer' &&
-    seq?.sequencer?.steps?.some(st => (st.notes?.length ?? 0) > 0) === true;
-  const hasArp = seqTyp === 'Arpeggiator';
+  if (isMono) {
+    // A stored sequence shows the register the sound was made for.
+    const notes = sequenceKind(p) === 'Sequence' ? sequenceNotes(p) : [];
+    const register = notes.length ? notes.reduce((x, y) => x + y, 0) / notes.length : null;
+    const darkAndTight = fastAttack && cut < 0.35 && r < 0.4;
+    const isBass = register !== null ? register < 48 : darkAndTight;
+    if (isBass) return cut < 0.15 && !distorted ? 'Sub Bass' : 'Bass';
+    if (distorted) return 'Aggressive Lead';
+    if (b.vco_sync || (b.vco_fm ?? 0) > 0.1) return 'Sync Lead';
+    return 'Lead';
+  }
 
-  // --- Classification ---
-  if (hasSeq) return 'Sequence';
-  if (hasArp) return 'Arp';
-
-  if (isMono && cut < 0.2 && shortEnv && sub > 0.1) return 'Sub Bass';
-  if (isMono && shortEnv && cut < 0.4)              return 'Bass';
-  if (isMono && distMix > 0.2 && distGain > 0.2)   return 'Aggressive Lead';
-  if (isMono && (sync || fm > 0.1))                 return 'Sync Lead';
-  if (isMono && cut > 0.4)                          return 'Lead';
-  if (isMono)                                        return 'Mono';
-
-  if (isPoly && droneEnv && revMix > 0.3)                    return 'Drone';
-  if (isPoly && longEnv && spread > 0.3 && (revMix > 0.2 || modMix > 0.2)) return 'Ambient Pad';
-  if (isPoly && longEnv && heavyLfo)                          return 'Evolving Pad';
-  if (isPoly && longEnv)                                      return 'Pad';
-  if (isPoly && pluckEnv && !hasFX)                           return 'Pluck';
-  if (isPoly && pluckEnv)                                     return 'Keys';
-  if (isPoly && shortEnv && cut > 0.5)                        return 'Stab';
-  if (isPoly && shortEnv)                                     return 'Keys';
-  if (isPoly && heavyLfo)                                     return 'Motion';
-  if (isPoly)                                                 return 'Poly';
-
-  return 'Synth';
+  // Poly, and the stacked voice modes (3x2, 2x3)
+  const slow = (a > 0.3 && r > 0.3) || (a >= 0.25 && s >= 0.5);
+  if (slow) {
+    if ((b.spread ?? 0) > 0.3 && (revMix > 0.2 || modMix > 0.2)) return 'Ambient Pad';
+    return heavyLfo ? 'Evolving Pad' : 'Pad';
+  }
+  if (percussive) {
+    if (decayTime > 0.35) return 'Keys';
+    return bright && r < 0.3 ? 'Stab' : 'Pluck';
+  }
+  return heavyLfo ? 'Motion' : 'Poly';
 }
 
 export function presetDisplayName(p: ArtemisPreset, bank: string, idx: number): string {

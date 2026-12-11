@@ -130,9 +130,21 @@ The library exists only in this browser, for this web address. Clearing the brow
 ### Stars and styles
 
 - Click the stars next to a preset's name to rate it from 1 to 5. Click the current rating again to clear it.
-- The menu next to the stars sets the preset's **style** (Bass, Pad, Lead, Drone, ...). Left on **Auto**, the style is guessed from the sound's settings; the guess is rough, so correct it when it is wrong.
-- Below the search box, two menus filter the list by minimum rating and by style. The search box also matches styles.
-- In the **Table** view, the ★ and Style columns can be sorted.
+- In the **Table** view, the ★, Style and Origin columns can be sorted.
+- Below the search box, three menus filter the list by minimum rating, by style and by origin. The search box also matches styles.
+
+**Style** says what kind of sound a preset is: Sub Bass, Bass, Lead, Sync Lead, Aggressive Lead, Pad, Ambient Pad, Evolving Pad, Drone, Keys, Pluck, Stab, Motion, Poly.
+
+- To change it, select the preset and pick a style in the first menu right of the stars.
+- **Auto** goes back to the guess made from the sound's settings (voice mode, envelopes, filter, LFOs, effects). It is a guess: correct it when it is wrong.
+- A sequence or arpeggio stored with the preset does not change its style. It is shown as `SEQ` or `ARP` next to the style.
+
+**Origin** says where a sound comes from: Factory, Personal or Purchased.
+
+- For a whole bank: open **Library** and use the menu on the bank's line.
+- For one preset that differs from its bank (your own sound saved in a factory bank): select it and use the second menu right of the stars. Its first entry, `Bank · ...`, follows the bank again.
+- The preset list shows the origin as a badge: **F**, **P** or **$**.
+- The app cannot tell by itself where a sound comes from. A bank received from the Artemis or loaded from a file starts as "Origin unknown"; the bundled factory banks are marked Factory.
 
 Stars and styles are stored beside the presets, never inside them: nothing extra is sent to the Artemis.
 

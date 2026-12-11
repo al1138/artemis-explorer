@@ -28,6 +28,8 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Send Bank refuses an incomplete bank; non-ASCII preset names are escaped so they can be sent over SysEx
 - Library — banks kept in the browser (IndexedDB) under a name, restored on reload; open in any tab, rename, delete, download; backup and restore as one .zip (`library.json` + one `.syx` per bank)
 - Backup Artemis — guided capture of all eight banks into the library, then automatic .zip download; back-to-back exports are split per bank and interrupted banks are rejected
+- Origin (Factory / Personal / Purchased) per bank, overridable per preset; badge, filter and table column
+- Style classifier describes the sound only (a stored sequence no longer makes everything "Sequence"); filter-envelope plucks, bass/lead told apart by the register of stored sequence notes; SEQ / ARP shown as a separate marker
 - Stars (1–5) and style per preset, stored beside the presets (never sent to the machine); filters in the sidebar, columns in the table view
 - Sidebar preset names no longer include category suffix (badge already shows it)
 

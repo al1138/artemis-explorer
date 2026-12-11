@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { classifyPreset, presetDisplayName } from '../classifier';
+import { classifyPreset, presetDisplayName, sequenceKind } from '../classifier';
 import type { ArtemisPreset } from '../types';
 
 function preset(base: ArtemisPreset['base']): ArtemisPreset {
@@ -7,21 +7,22 @@ function preset(base: ArtemisPreset['base']): ArtemisPreset {
 }
 
 describe('classifyPreset', () => {
-  it('returns "Sequence" when sequencer has active steps', () => {
-    const p = preset({
-      seq: {
-        typ: 'Sequencer',
-        sequencer: {
-          steps: [{ notes: [{ note: 60 }] }, {}, {}],
-        },
-      },
+  it('describes the sound, not the sequence stored with it', () => {
+    const sound = { play_mode: 'Poly', vca_eg_a: 0.5, vca_eg_s: 1, vca_eg_r: 0.5 } as const;
+    const withSequence = preset({
+      ...sound,
+      seq: { typ: 'Sequencer', sequencer: { steps: [{ notes: [{ note: 60 }] }, {}, {}] } },
     });
-    expect(classifyPreset(p)).toBe('Sequence');
+    expect(classifyPreset(withSequence)).toBe('Pad');
+    expect(classifyPreset(withSequence)).toBe(classifyPreset(preset(sound)));
+    expect(classifyPreset(preset({ ...sound, seq: { typ: 'Arpeggiator' } }))).toBe('Pad');
   });
 
-  it('returns "Arp" when seq type is Arpeggiator', () => {
-    const p = preset({ seq: { typ: 'Arpeggiator' } });
-    expect(classifyPreset(p)).toBe('Arp');
+  it('uses the notes of a stored sequence to tell a bass from a lead', () => {
+    const mono = { play_mode: 'Mono', lpf_cut: 0.8, vca_eg_s: 1 } as const;
+    const seqAt = (note: number) => ({ typ: 'Sequencer', sequencer: { length: 2, steps: [{ notes: [{ note }] }, { notes: [{ note: note + 3 }] }] } });
+    expect(classifyPreset(preset({ ...mono, seq: seqAt(36) }))).toBe('Bass');
+    expect(classifyPreset(preset({ ...mono, seq: seqAt(72) }))).toBe('Lead');
   });
 
   it('returns "Sub Bass" for mono, short env, low cutoff, sub presence', () => {
@@ -74,10 +75,22 @@ describe('classifyPreset', () => {
     expect(classifyPreset(p)).toBe('Lead');
   });
 
-  it('returns "Mono" for generic mono preset', () => {
-    // vca_eg_a > 0.1 ensures shortEnv=false so Bass/Lead don't fire first
-    const p = preset({ play_mode: 'Mono', lpf_cut: 0.3, vca_eg_a: 0.2 });
-    expect(classifyPreset(p)).toBe('Mono');
+  it('returns "Lead" for a mono preset that is not a bass', () => {
+    const p = preset({ play_mode: 'Unison', lpf_cut: 0.3, vca_eg_a: 0.2, vca_eg_s: 1 });
+    expect(classifyPreset(p)).toBe('Lead');
+  });
+
+  it('returns "Bass" for a dark, tight mono sound even when it sustains', () => {
+    const p = preset({ play_mode: 'Mono', lpf_cut: 0.2, vca_eg_s: 1, vca_eg_r: 0.1 });
+    expect(classifyPreset(p)).toBe('Bass');
+  });
+
+  it('returns "Pluck" when the filter envelope snaps shut, even with full amp sustain', () => {
+    const p = preset({
+      play_mode: 'Poly', vca_eg_s: 1, vca_eg_r: 0.2,
+      lpf_cut: 0.15, lpf_cut_eg_amount: 0.6, eg_d: 0.25, eg_s: 0,
+    });
+    expect(classifyPreset(p)).toBe('Pluck');
   });
 
   it('returns "Drone" for poly with drone envelope and reverb', () => {
@@ -130,13 +143,12 @@ describe('classifyPreset', () => {
     expect(classifyPreset(p)).toBe('Pluck');
   });
 
-  it('returns "Keys" for poly with pluck envelope and FX', () => {
+  it('returns "Keys" for poly with a fast attack and a longer decay', () => {
     const p = preset({
       play_mode: 'Poly',
       vca_eg_a: 0.02,
-      vca_eg_d: 0.3,
+      vca_eg_d: 0.55,
       vca_eg_s: 0.1,
-      reverbs: { typ: 'Small', mix: 0.4 },
     });
     expect(classifyPreset(p)).toBe('Keys');
   });
@@ -155,9 +167,9 @@ describe('classifyPreset', () => {
   });
 
   it('returns "Motion" for poly with heavy LFO', () => {
-    // vca_eg_r > 0.25 breaks shortEnv so Keys/Stab don't fire first
     const p = preset({
       play_mode: 'Poly',
+      vca_eg_s: 1,
       vca_eg_r: 0.5,
       lfo_1_vcf_amount: 0.3,
     });
@@ -165,18 +177,34 @@ describe('classifyPreset', () => {
   });
 
   it('returns "Poly" for generic poly preset', () => {
-    // vca_eg_r > 0.25 breaks shortEnv so Keys doesn't fire first
-    const p = preset({ play_mode: 'Poly', vca_eg_r: 0.5 });
+    const p = preset({ play_mode: 'Poly', vca_eg_s: 1, vca_eg_r: 0.5 });
     expect(classifyPreset(p)).toBe('Poly');
   });
 
-  it('returns "Synth" for unrecognized mode', () => {
-    const p = preset({ play_mode: '_3x2' });
-    expect(classifyPreset(p)).toBe('Synth');
+  it('treats the stacked voice modes (3x2, 2x3) like poly', () => {
+    const p = preset({ play_mode: '_3x2', vca_eg_a: 0.5, vca_eg_s: 1, vca_eg_r: 0.5 });
+    expect(classifyPreset(p)).toBe('Pad');
+  });
+
+  it('returns "Synth" when there is no sound data', () => {
+    expect(classifyPreset({})).toBe('Synth');
   });
 
   it('handles preset with no base gracefully', () => {
     expect(() => classifyPreset({})).not.toThrow();
+  });
+});
+
+describe('sequenceKind', () => {
+  it('tells whether a preset carries a sequence or an arpeggio', () => {
+    expect(sequenceKind(preset({ seq: { typ: 'Sequencer', sequencer: { steps: [{ notes: [{ note: 60 }] }] } } }))).toBe('Sequence');
+    expect(sequenceKind(preset({ seq: { typ: 'Arpeggiator' } }))).toBe('Arp');
+  });
+
+  it('is null without one, or when the sequence has no notes', () => {
+    expect(sequenceKind(preset({ seq: { typ: 'None' } }))).toBeNull();
+    expect(sequenceKind(preset({ seq: { typ: 'Sequencer', sequencer: { steps: [{}, {}] } } }))).toBeNull();
+    expect(sequenceKind({})).toBeNull();
   });
 });
 

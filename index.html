@@ -176,7 +176,12 @@ table.data tr.active td{color:var(--text)}
 .toggle-btn{background:var(--surface-2);border:1px solid var(--border-hi);color:var(--text-muted);padding:2px 12px;cursor:pointer;font-size:11px;font-family:'JetBrains Mono',monospace;border-radius:3px;transition:all .12s}
 .toggle-btn.on{border-color:var(--green);color:var(--green)}
 .sidebar-bank{padding:8px 12px 0;font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sidebar-filters{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid var(--border)}
+.sidebar-filters{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px;border-bottom:1px solid var(--border)}
+#starFilter,#styleFilter,#originFilter{flex:1 1 40%}
+.preset-origin{font-family:'JetBrains Mono',monospace;font-size:8px;font-weight:600;width:14px;text-align:center;padding:2px 0;border-radius:3px}
+.preset-origin.factory{background:rgba(103,232,249,.15);color:var(--cyan)}
+.preset-origin.personal{background:rgba(74,222,128,.15);color:var(--green)}
+.preset-origin.purchased{background:rgba(250,204,21,.15);color:var(--amber)}
 .sidebar-filters select,.style-select{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:4px 6px;color:var(--text-dim);font-size:11px;font-family:'Outfit',sans-serif;outline:none}
 .style-select{flex:none}
 .preset-style{font-size:9px;color:var(--text-muted);font-weight:400;letter-spacing:.3px}
@@ -244,7 +249,7 @@ table.data tr.active td{color:var(--text)}
   <input type="file" id="libraryInput" accept=".zip" style="display:none" onchange="handleLibraryFile(event)">
   <!-- anchors so window-exports test catches edit-mode handlers (rendered dynamically in main.ts) -->
   <span style="display:none" onclick="toggleEditMode()" onchange="setParam('k','v')" oninput="setPresetName('v')"></span>
-  <span style="display:none" onclick="setPresetStars(1);openLibraryBank('i');renameLibraryBank('i');downloadLibraryBank('i');deleteLibraryBank('i');downloadLibrary()" onchange="setPresetStyle('v')"></span>
+  <span style="display:none" onclick="setPresetStars(1);openLibraryBank('i');renameLibraryBank('i');downloadLibraryBank('i');deleteLibraryBank('i');downloadLibrary()" onchange="setPresetStyle('v');setPresetOrigin('v');setLibraryBankOrigin('i','v')"></span>
 </div>
 
 <div class="midi-footer">
@@ -315,8 +320,9 @@ table.data tr.active td{color:var(--text)}
     <li><strong>Backup Artemis</strong> (MIDI bar or Library) — saves the whole machine: the app listens, you export BANK A to H from the Artemis menu, each bank is filed in the library, and the backup .zip downloads once all eight are in.</li>
     <li><strong>Download backup</strong> — one .zip with every bank and your stars and styles. The library lives only in this browser: keep a backup.</li>
     <li><strong>Stars</strong> — click the stars next to the preset name; click the current rating again to clear it.</li>
-    <li><strong>Style</strong> — guessed from the sound (Auto) until you pick one in the menu next to the stars.</li>
-    <li><strong>Filters</strong> — below the search box, by minimum rating and by style.</li>
+    <li><strong>Style</strong> — what kind of sound it is (Bass, Lead, Pad, Pluck, Keys...). To change it, select the preset and pick a style in the menu right of the stars; <em>Auto</em> goes back to the guess made from the sound's settings. A stored sequence or arpeggio does not change the style: it is shown as <code>SEQ</code> or <code>ARP</code> next to it.</li>
+    <li><strong>Origin</strong> — Factory, Personal or Purchased. Set it for a whole bank in the Library panel (menu on the bank's line); for a single preset that differs from its bank, use the second menu right of the stars. The list shows it as a badge: <strong>F</strong>, <strong>P</strong> or <strong>$</strong>. The app cannot tell by itself where a sound comes from, so a bank received from the Artemis starts as "Origin unknown".</li>
+    <li><strong>Filters</strong> — below the search box, by minimum rating, by style and by origin.</li>
   </ul>
 
   <h3>MIDI Bar</h3>
@@ -359,6 +365,12 @@ table.data tr.active td{color:var(--text)}
         <option value="5">★★★★★</option>
       </select>
       <select id="styleFilter" title="Style" onchange="filterList()"></select>
+      <select id="originFilter" title="Origin" onchange="filterList()">
+        <option value="">Any origin</option>
+        <option value="factory">Factory</option>
+        <option value="personal">Personal</option>
+        <option value="purchased">Purchased</option>
+      </select>
     </div>
     <div class="preset-list" id="presetList"></div>
   </div>

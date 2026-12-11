@@ -12,7 +12,7 @@ Browse, search, compare, and import/export presets. Receive presets live over We
 - **Preset sidebar** — searchable, with play mode badges and mini parameter sparklines
 - **Detail view** — collapsible cards for VCO, VCF, envelopes, LFOs, FX, sequencer/arp
 - **Library** — banks received from the Artemis or loaded from files are kept in the browser under a name, beyond the eight tabs; one-file backup and restore (.zip)
-- **Stars and styles** — rate presets from 1 to 5, give them a style (automatic by default), filter and sort on both
+- **Stars, styles and origin** — rate presets from 1 to 5, give them a style (guessed from the sound by default), mark them Factory / Personal / Purchased, filter and sort on all three
 - **Modulation matrix** — 9 sources: mod wheel, velocity, aftertouch, CC74, key track, plus LFO 1, LFO 2 and both envelopes on firmware 1.2.0
 - **Firmware 1.2.0 ready** — presets from older firmware (including the bundled factory banks) are upgraded to the new preset format when sent or downloaded
 - **Table view** — sortable spreadsheet, filterable by play mode
