@@ -202,3 +202,18 @@ describe('presetDisplayName', () => {
     expect(presetDisplayName(p, 'A', 9)).toBe('A10');
   });
 });
+
+import { STYLES } from '../classifier';
+import { parseSyx } from '../parser';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+
+describe('STYLES', () => {
+  it('covers the style of every factory preset', () => {
+    for (const l of 'abcdefgh') {
+      const buf = readFileSync(resolve(__dirname, `../../public/artemis-bank-${l}.bin`));
+      const presets = parseSyx(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer).slice(1);
+      for (const p of presets) expect(STYLES).toContain(classifyPreset(p));
+    }
+  });
+});

@@ -1,5 +1,13 @@
 import type { ArtemisPreset } from './types';
 
+/** Every style classifyPreset can return, grouped as a player would browse them. */
+export const STYLES = [
+  'Sub Bass', 'Bass', 'Lead', 'Sync Lead', 'Aggressive Lead', 'Mono',
+  'Pad', 'Ambient Pad', 'Evolving Pad', 'Drone',
+  'Keys', 'Pluck', 'Stab', 'Motion', 'Poly',
+  'Sequence', 'Arp', 'Synth',
+];
+
 export function classifyPreset(p: ArtemisPreset): string {
   const b = p.base ?? {};
 

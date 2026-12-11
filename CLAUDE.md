@@ -19,8 +19,8 @@ Never implement a function before its test exists.
 - `npm run test:watch` — vitest watch (interactive dev mode)
 
 ## Architecture
-Pure functions (parser, classifier, schema, params, fx, sysex-builder) live in `src/` and are fully unit-tested.
-Browser-API-dependent code (midi.ts, main.ts) is not unit-tested — verify manually via `npm run dev`.
+Pure functions (parser, classifier, schema, params, fx, library, sysex-builder) live in `src/` and are fully unit-tested.
+Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-tested — verify manually via `npm run dev`.
 
 ## Key Files
 - `src/types.ts` — ArtemisPreset and related interfaces
@@ -30,6 +30,8 @@ Browser-API-dependent code (midi.ts, main.ts) is not unit-tested — verify manu
 - `src/params.ts` — paramKind(key), applyParamEdit(base, key, raw): typed edits of base parameters
 - `src/fx.ts` — fxAlgorithmKey(typ, block): settings block of an FX algorithm
 - `src/sysex-builder.ts` — buildSyx(presets): Uint8Array (upgrades presets before framing)
+- `src/library.ts` — named banks, stars, styles, filters, backup manifest (pure)
+- `src/library-store.ts` — IndexedDB / localStorage persistence of the library (browser API)
 - `src/midi.ts` — Web MIDI state and handlers (browser API)
 - `src/main.ts` — UI rendering and app wiring (browser API)
 - `public/` — static assets: artemis-bank-{a-h}.bin factory presets, manual PDF

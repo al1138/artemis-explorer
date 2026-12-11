@@ -26,6 +26,8 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Firmware 1.2.0 compatibility — presets upgraded to `format_schema` 2 on send and download; four new modulation sources and the two new BBD effects shown
 - Effect settings editable (algorithm, mix and per-algorithm settings are written inside their effect block); bipolar sliders for -1..1 parameters; Seq/Arp shown read-only
 - Send Bank refuses an incomplete bank; non-ASCII preset names are escaped so they can be sent over SysEx
+- Library — banks kept in the browser (IndexedDB) under a name, restored on reload; open in any tab, rename, delete, download; backup and restore as one .zip (`library.json` + one `.syx` per bank)
+- Stars (1–5) and style per preset, stored beside the presets (never sent to the machine); filters in the sidebar, columns in the table view
 - Sidebar preset names no longer include category suffix (badge already shows it)
 
 ---
@@ -72,10 +74,6 @@ quirk. Workaround: re-select ports manually after reconnecting.
 ### Cross-bank search
 - Global search across all loaded banks, not just the active one
 - Results show bank letter + slot, clicking navigates there
-
-### Local storage persistence
-- Save loaded banks to `localStorage` on change
-- Restore on page load so reloads don't lose work
 
 ### Embedded presets in HTML for offline use
 - "Download Offline Copy" bakes current preset data into a self-contained HTML file

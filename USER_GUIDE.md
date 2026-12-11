@@ -91,6 +91,41 @@ After right-clicking 2 or 3 presets in the sidebar, the Compare view shows their
 
 ---
 
+## Library
+
+Everything you bring into the app is kept in the **Library**, stored in your browser, so it is still there after a reload.
+
+- A bank received from the Artemis is saved as `Bank A · <date> <time>`; a bank loaded from a file is saved under the file's name.
+- A factory bank joins the library (as `Factory A`, ...) the first time you edit or rate one of its presets.
+- The name of the bank shown in the current tab is displayed above the preset list.
+
+Click **Library** in the header to see all saved banks. For each one you can:
+
+| Button | What it does |
+|--------|--------------|
+| **Open in A** | Shows the bank in the current tab. The bank that was there stays in the library. |
+| **Rename** | Gives the bank a name of your own ("Purchased pack X", "My sounds"). |
+| **.syx** | Downloads that bank as a `.syx` file. |
+| **Delete** | Removes the bank, its stars and its styles for good. |
+
+**Load Factory** puts the factory bank back in the current tab; the bank it replaces stays in the library.
+
+### Backing up
+
+The library exists only in this browser, for this web address. Clearing the browser's data erases it.
+
+- **Download backup (.zip)** saves every bank as a `.syx` file plus `library.json`, which holds the names, stars and styles.
+- **Restore backup** reads such a `.zip` back. Banks already in the library are replaced by the backup's version, after confirmation.
+
+### Stars and styles
+
+- Click the stars next to a preset's name to rate it from 1 to 5. Click the current rating again to clear it.
+- The menu next to the stars sets the preset's **style** (Bass, Pad, Lead, Drone, ...). Left on **Auto**, the style is guessed from the sound's settings; the guess is rough, so correct it when it is wrong.
+- Below the search box, two menus filter the list by minimum rating and by style. The search box also matches styles.
+- In the **Table** view, the ★ and Style columns can be sorted.
+
+Stars and styles are stored beside the presets, never inside them: nothing extra is sent to the Artemis.
+
 ## MIDI
 
 Click the **MIDI** button in the header to open the MIDI panel. This requires Chrome or Edge with SysEx access granted.

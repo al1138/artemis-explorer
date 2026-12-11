@@ -1,10 +1,17 @@
 import { parseSyx } from './parser';
-import { classifyPreset, presetDisplayName } from './classifier';
+import { presetDisplayName, STYLES } from './classifier';
 import { buildSyx, isCompleteBank } from './sysex-builder';
 import { resolveBankTarget } from './bank-target';
 import { MOD_SOURCES } from './schema';
 import { paramKind, paramRange, applyParamEdit } from './params';
 import { fxAlgorithmKey } from './fx';
+import {
+  createLibraryBank, uniqueBankName, bankNameFromFile, receivedBankName, pruneWorkspace,
+  setStars, setStyle, presetStyle, bankSummary, matchesFilter,
+  buildManifest, restoreFromManifest, MANIFEST_FILE,
+} from './library';
+import type { LibraryBank, PresetMeta, Workspace } from './library';
+import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
   initMidi, initMidiCallbacks, toggleListen, clearMidiBuffer,
   populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, updateMidiDots,
@@ -31,6 +38,14 @@ let activeModTab: ModSource = 'mod_wheel';
 let editMode = false;
 const DIRTY_BANKS = new Set<BankLetter>();
 const DIRTY_PRESETS = new Set<string>(); // keys: "A:3"
+
+// Library: named banks kept in the browser. A tab listed in `workspace` shows
+// a library bank (BANKS[letter] is that bank's own preset array); the others
+// show their factory bank.
+const LIBRARY = new Map<string, LibraryBank>();
+let workspace: Workspace = {};
+let libraryError: string | null = null;
+
 function clearDirtyBank(letter: BankLetter): void {
   DIRTY_BANKS.delete(letter);
   for (const k of DIRTY_PRESETS) { if (k.startsWith(`${letter}:`)) DIRTY_PRESETS.delete(k); }
@@ -111,7 +126,89 @@ function getEnumOptions(path: string): string[] {
 }
 
 function escHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function saveBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = fileName; a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// Library — which bank a tab shows, and keeping it saved
+// ---------------------------------------------------------------------------
+function tabLibraryBank(letter: BankLetter | null): LibraryBank | undefined {
+  const id = letter ? workspace[letter] : undefined;
+  return id ? LIBRARY.get(id) : undefined;
+}
+
+function metaFor(letter: BankLetter | null, slot: number): PresetMeta | undefined {
+  return tabLibraryBank(letter)?.meta[slot] ?? undefined;
+}
+
+function libraryNames(except?: LibraryBank): string[] {
+  return [...LIBRARY.values()].filter(b => b !== except).map(b => b.name);
+}
+
+const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Save a library bank shortly after its last change (sliders fire many edits). */
+function persist(bank: LibraryBank): void {
+  bank.updatedAt = new Date().toISOString();
+  clearTimeout(pendingSaves.get(bank.id));
+  pendingSaves.set(bank.id, setTimeout(() => {
+    pendingSaves.delete(bank.id);
+    saveBank(bank).then(() => { libraryError = null; }, reportLibraryError);
+  }, 400));
+}
+
+function reportLibraryError(e: unknown): void {
+  libraryError = e instanceof Error ? e.message : String(e);
+  console.warn('Artemis Explorer: library storage failed', e);
+}
+
+/** Put `presets` in a tab as a new library bank. */
+function addToLibrary(letter: BankLetter, name: string, presets: ArtemisPreset[]): LibraryBank {
+  const bank = createLibraryBank(crypto.randomUUID(), uniqueBankName(name, libraryNames()), presets, new Date());
+  LIBRARY.set(bank.id, bank);
+  showLibraryBank(letter, bank);
+  persist(bank);
+  requestPersistence();
+  return bank;
+}
+
+function showLibraryBank(letter: BankLetter, bank: LibraryBank): void {
+  BANKS[letter] = bank.presets;
+  BANK_SOURCE[letter] = 'user';
+  workspace[letter] = bank.id;
+  saveWorkspace(workspace);
+}
+
+/**
+ * The library bank behind a tab, creating it when the tab still shows a
+ * factory bank: anything edited or rated has to live somewhere it is saved.
+ */
+function ensureInLibrary(letter: BankLetter): LibraryBank | undefined {
+  const existing = tabLibraryBank(letter);
+  if (existing) return existing;
+  const presets = BANKS[letter];
+  return presets ? addToLibrary(letter, `Factory ${letter}`, presets) : undefined;
+}
+
+async function restoreLibrary(): Promise<void> {
+  try {
+    for (const bank of await loadBanks()) LIBRARY.set(bank.id, bank);
+  } catch (e) { reportLibraryError(e); }
+  workspace = pruneWorkspace(loadWorkspace(), [...LIBRARY.keys()]);
+  for (const letter of BANK_LETTERS) {
+    const bank = tabLibraryBank(letter);
+    if (bank) { BANKS[letter] = bank.presets; BANK_SOURCE[letter] = 'user'; }
+  }
+  renderBankTabs();
+  renderSidebar();
+  renderView();
 }
 
 const EMPTY_SVG = '<svg width="80" height="80" viewBox="0 0 80 80" fill="none"><path d="M40 8L12 68h56L40 8z" stroke="#fff" stroke-width="1" fill="none"/><circle cx="40" cy="32" r="2" fill="#fff"/><circle cx="30" cy="52" r="1.5" fill="#fff"/><circle cx="50" cy="52" r="1.5" fill="#fff"/><line x1="40" y1="32" x2="30" y2="52" stroke="#fff" stroke-width=".5"/><line x1="40" y1="32" x2="50" y2="52" stroke="#fff" stroke-width=".5"/><line x1="30" y1="52" x2="50" y2="52" stroke="#fff" stroke-width=".5"/></svg>';
@@ -122,6 +219,8 @@ const EMPTY_SVG = '<svg width="80" height="80" viewBox="0 0 80 80" fill="none"><
 const TABLE_COLS = [
   { k: '_num',   l: '#',       fn: (_: ArtemisPreset, i: number) => String(i + 1).padStart(2, '0'), num: false },
   { k: '_name',  l: 'Name',    fn: (p: ArtemisPreset, i: number) => presetDisplayName(p, activeBank ?? 'A', i), num: false },
+  { k: '_stars', l: '★',     fn: (_: ArtemisPreset, i: number) => '★'.repeat(metaFor(activeBank, i)?.stars ?? 0), num: false },
+  { k: '_style', l: 'Style', fn: (p: ArtemisPreset, i: number) => presetStyle(p, metaFor(activeBank, i)), num: false },
   { k: 'play_mode', l: 'Mode', fn: (p: ArtemisPreset) => MODES[(p.base?.play_mode ?? '')] ?? (p.base?.play_mode ?? ''), num: false },
   { k: 'vco_morph', l: 'Wave', fn: (p: ArtemisPreset) => p.base?.vco_morph, num: true },
   { k: 'vco_pw',    l: 'PW',   fn: (p: ArtemisPreset) => p.base?.vco_pw, num: true },
@@ -150,6 +249,10 @@ function fmt(v: unknown): string {
   if (typeof v === 'string') return v;
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : (v * 100).toFixed(1) + '%';
   return String(v);
+}
+/** BPM is a plain number, not a 0..1 amount. */
+function fmtParam(key: string, v: unknown): string {
+  return key === 'bpm' && typeof v === 'number' ? v.toFixed(1) : fmt(v);
 }
 function isZero(v: unknown): boolean {
   return (typeof v === 'number' && Math.abs(v) < 0.001) || v === false || v === 'Off';
@@ -186,9 +289,9 @@ function paramRow(key: string, val: unknown, color: string, path: string | null 
       const [lo, hi] = paramRange(path);
       control = `<input type="range" class="param-slider" min="${Math.min(lo, n)}" max="${Math.max(hi, n)}" step="0.001" value="${n.toFixed(3)}" oninput="setParam('${path}',this.value)">`;
     }
-    return `<div class="pr"><div class="pr-n">${name}</div>${control}<div class="pr-v" id="pv-${path}">${fmt(val)}</div></div>`;
+    return `<div class="pr"><div class="pr-n">${name}</div>${control}<div class="pr-v" id="pv-${path}">${fmtParam(key, val)}</div></div>`;
   }
-  const f = fmt(val);
+  const f = fmtParam(key, val);
   const isNum = typeof val === 'number';
   const cls = typeof val === 'string' ? 'str' : (val === true ? 'on' : (isZero(val) ? 'zero' : ''));
   const bar = isNum ? `<div class="pr-bar"><div class="pr-fill" style="width:${pct(val)}%;background:${color}"></div></div>` : '';
@@ -208,7 +311,8 @@ function renderBankTabs(): void {
       ? `<span class="src-badge dirty">●</span>`
       : src ? `<span class="src-badge ${src}">${src === 'factory' ? 'F' : 'U'}</span>`
       : '';
-    return `<div class="bank-tab ${l === activeBank ? 'active' : ''} ${loaded ? 'loaded' : ''} ${src ?? ''}" onclick="switchBank('${l}')">${l}${badge}</div>`;
+    const title = tabLibraryBank(l)?.name ?? (loaded ? `Factory ${l}` : '');
+    return `<div class="bank-tab ${l === activeBank ? 'active' : ''} ${loaded ? 'loaded' : ''} ${src ?? ''}" title="${escHtml(title)}" onclick="switchBank('${l}')">${l}${badge}</div>`;
   }).join('');
 }
 
@@ -234,14 +338,23 @@ function switchBank(letter: BankLetter): void {
 function renderSidebar(): void {
   const list = document.getElementById('presetList');
   if (!list) return;
+  const bankNameEl = document.getElementById('bankName');
+  if (bankNameEl) {
+    bankNameEl.textContent = !activeBank || !BANKS[activeBank] ? ''
+      : tabLibraryBank(activeBank)?.name ?? `Factory ${activeBank} (not in library)`;
+  }
   if (!activeBank || !BANKS[activeBank]) { list.innerHTML = ''; return; }
   const presets = BANKS[activeBank]!;
   const query = (document.getElementById('search') as HTMLInputElement | null)?.value.toLowerCase() ?? '';
+  const filter = currentFilter();
   list.innerHTML = presets.map((p, i) => {
     const b = p.base ?? {};
+    const meta = metaFor(activeBank, i);
     const name = presetDisplayName(p, activeBank!, i);
     const mode = MODES[b.play_mode ?? ''] ?? b.play_mode ?? '?';
-    if (query && !name.toLowerCase().includes(query) && !mode.toLowerCase().includes(query)) return '';
+    const style = presetStyle(p, meta);
+    if (!matchesFilter(p, meta, filter)) return '';
+    if (query && ![name, mode, style].some(t => t.toLowerCase().includes(query))) return '';
     const isActive = i === activePresetIdx;
     const isCompare = compareSelection.includes(i);
     const isDirtyPreset = DIRTY_PRESETS.has(`${activeBank}:${i}`);
@@ -250,11 +363,19 @@ function renderSidebar(): void {
       bars.map(v => `<div class="preset-mini-bar" style="height:${Math.max(2, v * 14)}px;background:${v > 0.5 ? '#fff' : '#333'}"></div>`).join('') +
       '</div>';
     const dirtyDot = isDirtyPreset ? '<span class="preset-dirty">●</span>' : '';
-    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${name}${dirtyDot}</div>${miniHtml}<div class="preset-mode-badge">${mode}</div></div>`;
+    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${escHtml(name)}${dirtyDot}<div class="preset-style">${escHtml(style)}${meta?.stars ? ` <span class="preset-stars">${'★'.repeat(meta.stars)}</span>` : ''}</div></div>${miniHtml}<div class="preset-mode-badge">${mode}</div></div>`;
   }).join('');
 }
 
-function filterList(): void { renderSidebar(); }
+function currentFilter(): { minStars: number; style: string } {
+  const value = (id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.value ?? '';
+  return { minStars: Number(value('starFilter')) || 0, style: value('styleFilter') };
+}
+
+function filterList(): void {
+  renderSidebar();
+  if (currentView === 'table') renderTable();
+}
 
 function selectPreset(i: number): void {
   editMode = false;
@@ -313,8 +434,17 @@ function renderDetail(): void {
   const editBtn = `<button class="edit-btn${editMode ? ' active' : ''}" onclick="toggleEditMode()">${editMode ? 'Done' : '✎ Edit'}</button>`;
   const titleHtml = editMode
     ? `<input class="detail-name-input" type="text" value="${escHtml(p.name ?? '')}" placeholder="Preset name" oninput="setPresetName(this.value)">`
-    : `<div class="detail-title">${name}</div>`;
-  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
+    : `<div class="detail-title">${escHtml(name)}</div>`;
+  const meta = metaFor(activeBank, activePresetIdx);
+  const stars = meta?.stars ?? 0;
+  const starsHtml = '<div class="stars" title="Rate this preset — click the current rating again to clear it">' +
+    [1, 2, 3, 4, 5].map(n => `<span class="star${n <= stars ? ' on' : ''}" onclick="setPresetStars(${n})">★</span>`).join('') +
+    '</div>';
+  const styleHtml = `<select class="style-select" title="Style" onchange="setPresetStyle(this.value)">` +
+    `<option value="">Auto · ${escHtml(presetStyle(p, null))}</option>` +
+    STYLES.map(s => `<option value="${escHtml(s)}"${meta?.style === s ? ' selected' : ''}>${escHtml(s)}</option>`).join('') +
+    '</select>';
+  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
 
   for (const s of SECTIONS) {
     let rows = '';
@@ -436,6 +566,8 @@ function renderTable(): void {
 
   let filtered = presets.map((p, i) => ({ p, i }));
   if (filterMode) filtered = filtered.filter(({ p }) => p.base?.play_mode === filterMode);
+  const starStyle = currentFilter();
+  filtered = filtered.filter(({ p, i }) => matchesFilter(p, metaFor(activeBank, i), starStyle));
 
   if (sortCol !== null) {
     const col = TABLE_COLS[sortCol];
@@ -540,8 +672,7 @@ function loadFile(file: File): void {
 
     const letter = resolveBankTarget(file.name, BANK_LETTERS.filter(l => BANKS[l]), activeBank);
 
-    BANKS[letter] = presets.length === 65 ? presets.slice(1) : presets.slice(0, 64);
-    BANK_SOURCE[letter] = 'user';
+    addToLibrary(letter, bankNameFromFile(file.name), presets.length === 65 ? presets.slice(1) : presets.slice(0, 64));
     clearDirtyBank(letter);
     renderBankTabs();
     switchBank(letter);
@@ -551,6 +682,7 @@ function loadFile(file: File): void {
 
 async function autoLoadBanks(): Promise<void> {
   for (const letter of BANK_LETTERS) {
+    if (BANKS[letter]) continue; // showing a library bank, or already loaded
     const filename = `artemis-bank-${letter.toLowerCase()}.bin`;
     try {
       const resp = await fetch(filename);
@@ -577,6 +709,8 @@ async function loadFactoryBank(): Promise<void> {
     if (!presets.length) { alert(`No presets found in ${filename}`); return; }
     BANKS[activeBank] = presets.length === 65 ? presets.slice(1) : presets.slice(0, 64);
     BANK_SOURCE[activeBank] = 'factory';
+    delete workspace[activeBank]; // the bank it replaced stays in the library
+    saveWorkspace(workspace);
     clearDirtyBank(activeBank);
     renderBankTabs();
     renderSidebar();
@@ -596,11 +730,7 @@ async function downloadAll(): Promise<void> {
     const htmlResp = await fetch(window.location.href);
     if (htmlResp.ok) zip.file('artemis-explorer.html', await htmlResp.text());
   } catch { zip.file('artemis-explorer.html', '<!-- Could not include HTML - save it manually from your browser -->'); }
-  const blob = await zip.generateAsync({ type: 'blob' }) as Blob;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'artemis-presets.zip'; a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(await zip.generateAsync({ type: 'blob' }) as Blob, 'artemis-presets.zip');
 }
 
 // ---------------------------------------------------------------------------
@@ -615,8 +745,12 @@ function setParam(path: string, raw: string): void {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
   if (!p) return;
   if (!p.base) p.base = {};
+  const wasInLibrary = !!tabLibraryBank(activeBank);
+  const libraryBank = activeBank ? ensureInLibrary(activeBank) : undefined;
 
   applyParamEdit(p.base, path, raw);
+  if (libraryBank) persist(libraryBank);
+  if (!wasInLibrary) renderSidebar(); // the tab now shows a library bank: update its name
 
   if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
   renderBankTabs();
@@ -632,7 +766,7 @@ function setParam(path: string, raw: string): void {
   let stored: unknown = p.base;
   for (const k of path.split('.')) stored = (stored as Record<string, unknown> | undefined)?.[k];
   const valEl = document.getElementById(`pv-${path}`);
-  if (valEl) valEl.textContent = fmt(stored);
+  if (valEl) valEl.textContent = fmtParam(path, stored);
 
   // Redraw the cards when a slider is not what changed: a different effect
   // algorithm has different settings, and a switch must show its new state.
@@ -643,9 +777,181 @@ function setPresetName(value: string): void {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
   if (!p) return;
   p.name = value || null;
+  const libraryBank = activeBank ? ensureInLibrary(activeBank) : undefined;
+  if (libraryBank) persist(libraryBank);
   if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
   renderBankTabs();
   renderSidebar();
+}
+
+// ---------------------------------------------------------------------------
+// Stars and style
+// ---------------------------------------------------------------------------
+function refreshAfterMetaChange(): void {
+  renderBankTabs();
+  renderSidebar();
+  renderView();
+}
+
+function setPresetStars(n: number): void {
+  const bank = activeBank ? ensureInLibrary(activeBank) : undefined;
+  if (!bank) return;
+  const current = bank.meta[activePresetIdx]?.stars ?? 0;
+  setStars(bank, activePresetIdx, n === current ? 0 : n);
+  persist(bank);
+  refreshAfterMetaChange();
+}
+
+function setPresetStyle(style: string): void {
+  const bank = activeBank ? ensureInLibrary(activeBank) : undefined;
+  if (!bank) return;
+  setStyle(bank, activePresetIdx, style || null);
+  persist(bank);
+  refreshAfterMetaChange();
+}
+
+// ---------------------------------------------------------------------------
+// Library panel
+// ---------------------------------------------------------------------------
+function tabsShowing(bank: LibraryBank): BankLetter[] {
+  return BANK_LETTERS.filter(l => workspace[l] === bank.id);
+}
+
+function renderLibrary(): void {
+  const el = document.getElementById('libraryModal');
+  if (!el) return;
+  const banks = [...LIBRARY.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  let html = '<button class="help-close" onclick="toggleLibrary()">Close</button><h2>Library</h2>' +
+    '<p>Banks received from the Artemis or loaded from files are kept here, in this browser, with your stars and styles. ' +
+    'A factory bank joins the library the first time you edit or rate one of its presets.</p>' +
+    '<p class="help-note">The library lives in this browser only, for this address. Download a backup regularly: it is the copy that survives a cleared browser or a new computer.</p>' +
+    '<div class="lib-actions"><button class="hdr-btn" onclick="downloadLibrary()">Download backup (.zip)</button>' +
+    `<button class="hdr-btn" onclick="document.getElementById('libraryInput').click()">Restore backup</button></div>`;
+  if (libraryError) html += `<p class="lib-error">Browser storage is not working, so nothing is being kept: ${escHtml(libraryError)}</p>`;
+  if (!banks.length) html += '<p class="lib-empty">No banks yet. Use Listen and export a bank from the Artemis, or Load .syx.</p>';
+  for (const b of banks) {
+    const { count, rated, average } = bankSummary(b);
+    const open = tabsShowing(b);
+    const info = [
+      `${count} preset${count === 1 ? '' : 's'}`,
+      rated ? `★ ${average.toFixed(1)} (${rated} rated)` : 'not rated',
+      `saved ${b.updatedAt.slice(0, 10)}`,
+      ...(open.length ? [`open in tab ${open.join(', ')}`] : []),
+    ].join(' · ');
+    html += `<div class="lib-row${open.length ? ' open' : ''}"><div class="lib-main"><div class="lib-name">${escHtml(b.name)}</div><div class="lib-info">${info}</div></div>` +
+      `<button class="hdr-btn" onclick="openLibraryBank('${b.id}')">${open.length ? 'Show' : `Open in ${activeBank ?? 'A'}`}</button>` +
+      `<button class="hdr-btn" onclick="renameLibraryBank('${b.id}')">Rename</button>` +
+      `<button class="hdr-btn" onclick="downloadLibraryBank('${b.id}')">.syx</button>` +
+      `<button class="hdr-btn lib-delete" onclick="deleteLibraryBank('${b.id}')">Delete</button></div>`;
+  }
+  el.innerHTML = html;
+}
+
+function toggleLibrary(): void {
+  const overlay = document.getElementById('libraryOverlay');
+  if (!overlay) return;
+  if (overlay.classList.toggle('open')) renderLibrary();
+}
+
+function openLibraryBank(id: string): void {
+  const bank = LIBRARY.get(id);
+  if (!bank) return;
+  const letter = tabsShowing(bank)[0] ?? activeBank ?? 'A';
+  showLibraryBank(letter, bank);
+  clearDirtyBank(letter);
+  document.getElementById('libraryOverlay')?.classList.remove('open');
+  switchBank(letter);
+}
+
+function renameLibraryBank(id: string): void {
+  const bank = LIBRARY.get(id);
+  if (!bank) return;
+  const name = prompt('Bank name', bank.name)?.trim();
+  if (!name || name === bank.name) return;
+  bank.name = uniqueBankName(name, libraryNames(bank));
+  persist(bank);
+  renderLibrary();
+  renderBankTabs();
+  renderSidebar();
+}
+
+function downloadLibraryBank(id: string): void {
+  const bank = LIBRARY.get(id);
+  if (!bank) return;
+  const file = buildManifest([bank]).banks[0]!.file;
+  saveBlob(new Blob([buildSyx(bank.presets) as BlobPart], { type: 'application/octet-stream' }), file);
+}
+
+async function deleteLibraryBank(id: string): Promise<void> {
+  const bank = LIBRARY.get(id);
+  if (!bank) return;
+  if (!confirm(`Delete "${bank.name}" from the library? Its presets, stars and styles will be lost. This cannot be undone.`)) return;
+  clearTimeout(pendingSaves.get(id));
+  pendingSaves.delete(id);
+  LIBRARY.delete(id);
+  for (const letter of tabsShowing(bank)) {
+    delete workspace[letter];
+    delete BANKS[letter];
+    delete BANK_SOURCE[letter];
+    clearDirtyBank(letter);
+  }
+  saveWorkspace(workspace);
+  await removeBank(id).catch(reportLibraryError);
+  renderLibrary();
+  renderBankTabs();
+  renderSidebar();
+  renderView();
+  await autoLoadBanks(); // tabs that showed it go back to their factory bank
+}
+
+async function downloadLibrary(): Promise<void> {
+  const banks = [...LIBRARY.values()];
+  if (!banks.length) { alert('The library is empty.'); return; }
+  const manifest = buildManifest(banks);
+  const zip = new JSZip();
+  banks.forEach((b, i) => zip.file(manifest.banks[i]!.file, buildSyx(b.presets)));
+  zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, 1));
+  const day = new Date().toISOString().slice(0, 10);
+  saveBlob(await zip.generateAsync({ type: 'blob' }) as Blob, `artemis-library-${day}.zip`);
+}
+
+async function handleLibraryFile(e: Event): Promise<void> {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  let restored: LibraryBank[];
+  try {
+    const zip = await JSZip.loadAsync(file);
+    const manifestFile = zip.file(MANIFEST_FILE);
+    if (!manifestFile) throw new Error(`no ${MANIFEST_FILE} inside`);
+    const manifest = JSON.parse(await manifestFile.async('string')) as { banks?: Array<{ file?: string }> };
+    const presetsByFile: Record<string, ArtemisPreset[]> = {};
+    for (const entry of manifest.banks ?? []) {
+      const syx = entry.file ? zip.file(entry.file) : null;
+      if (syx) presetsByFile[entry.file!] = parseSyx(await syx.async('arraybuffer') as ArrayBuffer);
+    }
+    restored = restoreFromManifest(manifest, presetsByFile);
+  } catch (err) {
+    alert(`Could not read ${file.name} as a library backup: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+  for (const b of restored) if (!/^[\w-]+$/.test(b.id)) b.id = crypto.randomUUID();
+  const replaced = restored.filter(b => LIBRARY.has(b.id));
+  if (replaced.length && !confirm(
+    `${replaced.length} bank(s) of this backup are already in the library and will be replaced by the backup's version:\n` +
+    replaced.map(b => `• ${LIBRARY.get(b.id)!.name}`).join('\n'))) return;
+  for (const b of restored) {
+    const shownIn = LIBRARY.has(b.id) ? tabsShowing(LIBRARY.get(b.id)!) : [];
+    LIBRARY.set(b.id, b);
+    for (const letter of shownIn) { BANKS[letter] = b.presets; clearDirtyBank(letter); }
+    await saveBank(b).catch(reportLibraryError);
+  }
+  requestPersistence();
+  renderLibrary();
+  renderBankTabs();
+  renderSidebar();
+  renderView();
 }
 
 function toggleHelpModal(): void {
@@ -692,6 +998,9 @@ Object.assign(window, {
   loadFactoryBank, downloadAll, handleFiles,
   setModTab,
   toggleEditMode, setParam, setPresetName,
+  setPresetStars, setPresetStyle,
+  toggleLibrary, openLibraryBank, renameLibraryBank, downloadLibraryBank, deleteLibraryBank,
+  downloadLibrary, handleLibraryFile,
   updateMidiDots,
 });
 
@@ -700,8 +1009,7 @@ Object.assign(window, {
 // ---------------------------------------------------------------------------
 initMidiCallbacks({
   onBankLoaded(letter, presets) {
-    BANKS[letter] = presets;
-    BANK_SOURCE[letter] = 'user';
+    addToLibrary(letter, receivedBankName(letter, new Date()), presets);
     clearDirtyBank(letter);
     renderBankTabs();
     switchBank(letter);
@@ -710,7 +1018,11 @@ initMidiCallbacks({
     if (!BANKS[letter]) BANKS[letter] = [];
     BANKS[letter]![slot] = preset;
     DIRTY_PRESETS.delete(`${letter}:${slot}`);
-    BANK_SOURCE[letter] = BANK_SOURCE[letter] ?? 'user';
+    const libraryBank = ensureInLibrary(letter);
+    if (libraryBank) {
+      libraryBank.meta[slot] = null; // a different sound: its stars and style do not carry over
+      persist(libraryBank);
+    }
     renderBankTabs();
     renderSidebar();
     renderView();
@@ -735,7 +1047,12 @@ initMidiCallbacks({
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
+const styleFilterEl = document.getElementById('styleFilter');
+if (styleFilterEl) {
+  styleFilterEl.innerHTML = '<option value="">All styles</option>' +
+    STYLES.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+}
 renderBankTabs();
 switchBank('A');
-autoLoadBanks();
 initMidi();
+restoreLibrary().then(autoLoadBanks);
