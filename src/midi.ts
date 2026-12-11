@@ -7,7 +7,11 @@ const INTER_MESSAGE_DELAY_MS = 10;
 
 // Callbacks set by main.ts
 export interface MidiCallbacks {
-  onBankLoaded: (letter: BankLetter, presets: ArtemisPreset[]) => void;
+  /**
+   * `identified` is false when the dump did not say which bank it is and a
+   * free tab was picked. May return a line to show instead of the default one.
+   */
+  onBankLoaded: (letter: BankLetter, presets: ArtemisPreset[], identified: boolean) => string | void;
   onPresetLoaded: (letter: BankLetter, slot: number, preset: ArtemisPreset) => void;
   onStatus: (html: string) => void;
   getActiveBank: () => BankLetter | null;
@@ -263,8 +267,8 @@ function processMidiBuffer(): void {
   for (const dump of dumps) {
     if (dump.kind === 'bank') {
       const target = dump.bank ?? findFreeBank();
-      callbacks.onBankLoaded(target, dump.presets);
-      report.push(`Bank ${target} loaded! <span class="count">64</span> presets received via MIDI.`);
+      const note = callbacks.onBankLoaded(target, dump.presets, dump.bank != null);
+      report.push(note || `Bank ${target} loaded! <span class="count">64</span> presets received via MIDI.`);
     } else if (dump.kind === 'incomplete') {
       report.push(`Bank ${dump.bank ?? '?'} arrived incomplete (<span class="count">${dump.received}/64</span>) and was not kept — export it again.`);
     } else {

@@ -96,6 +96,7 @@ After right-clicking 2 or 3 presets in the sidebar, the Compare view shows their
 Everything you bring into the app is kept in the **Library**, stored in your browser, so it is still there after a reload.
 
 - A bank received from the Artemis is saved as `Bank A · <date> <time>`; a bank loaded from a file is saved under the file's name.
+- A bank received again **updates** its copy instead of adding a new one (see [Keeping the library up to date](#keeping-the-library-up-to-date-with-the-artemis)).
 - A factory bank joins the library (as `Factory A`, ...) the first time you edit or rate one of its presets.
 - The name of the bank shown in the current tab is displayed above the preset list.
 
@@ -118,7 +119,20 @@ Click **Library** in the header to see all saved banks. For each one you can:
 2. On the Artemis, open the menu, go to **EXPORT** and choose **BANK A**. Its letter turns green in the app.
 3. Repeat for **BANK B** to **BANK H**, in any order.
 
-Each bank is filed in the library as it arrives, and the backup `.zip` downloads by itself after the eighth. The exports have to be started on the machine: the Artemis has no command to export on request. A bank that arrives cut short is not kept; export it again.
+Each bank is filed in the library as it arrives (a bank already there is updated, keeping your stars, styles and origins), and the backup `.zip` downloads by itself after the eighth. The exports have to be started on the machine: the Artemis has no command to export on request. A bank that arrives cut short is not kept; export it again.
+
+### Keeping the library up to date with the Artemis
+
+The app and the Artemis cannot stay in sync by themselves: the machine sends nothing when you save a sound on it, and it cannot be asked for its content. What you do instead is export again the bank you changed (or run **Backup Artemis** for all eight). The app then updates the copy it already has of that bank:
+
+- **Stars, styles and origins are kept** on every preset still in the bank, including presets you moved to another slot.
+- A preset you retouched on the machine keeps its stars and style; a brand-new sound arrives unrated.
+- The bank keeps its origin, its place in the tabs, and, if you renamed it, its name. An automatic name (`Bank H · <date> <time>`) gets the new date.
+- The status line sums up the update, e.g. `Bank H updated in the library: 2 new, 1 changed, 61 unchanged`.
+
+When the update would replace or drop a sound the library holds (a preset retouched since, or one no longer on the machine), the app lists them and asks first: **OK** updates the bank, **Cancel** leaves it as it is and adds the received bank as a new one.
+
+Nothing goes the other way: stars, styles and origins exist only in the app, and a preset edited in the app reaches the machine only with **Send Preset** or **Send Bank**.
 
 ### Backing up the library
 
@@ -171,7 +185,7 @@ Click the **MIDI** button in the header to open the MIDI panel. This requires Ch
 
 **Single preset** — loads into the currently selected bank slot (shown in the status line while listening). The slot flashes green when received.
 
-**Bank dump** — all 64 presets load into the bank identified in the SysEx header (or the first free bank if unidentified).
+**Bank dump** — all 64 presets load into the bank identified in the SysEx header (or the first free bank if unidentified). If the library already holds a copy of that machine bank, the copy is updated and keeps its stars, styles and origins.
 
 Click **Stop Listening** to stop, or **Clear Buffer** to discard buffered messages without processing them.
 

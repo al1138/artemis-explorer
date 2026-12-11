@@ -10,9 +10,12 @@ import {
   setStars, setStyle, presetStyle, bankSummary, matchesFilter,
   setOrigin, setBankOrigin, presetSource, packNames, ORIGINS,
   buildManifest, restoreFromManifest, MANIFEST_FILE,
+  machineCopy, isReceivedBankName,
 } from './library';
 import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } from './library';
 import { markFromPack } from './pack';
+import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
+import type { UpdatePlan, SlotRef } from './sync';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
   initMidi, initMidiCallbacks, toggleListen, startListening, stopListening, clearMidiBuffer,
@@ -220,6 +223,38 @@ function addToLibrary(letter: BankLetter, name: string, presets: ArtemisPreset[]
   const bank = createInLibrary(name, presets);
   showLibraryBank(letter, bank);
   return bank;
+}
+
+/**
+ * A bank exported again by the Artemis updates the copy the library has of
+ * it: stars, styles and origins stay on the presets still there. Returns the
+ * line to show, or null when there is no copy (or the user keeps both).
+ */
+function updateMachineCopy(letter: BankLetter, presets: ArtemisPreset[]): string | null {
+  const copy = machineCopy([...LIBRARY.values()], letter);
+  if (!copy) return null;
+  const plan = planUpdate(copy, presets);
+  if (isLossy(plan) && !confirm(updateQuestion(copy, letter, plan))) return null;
+  const now = new Date();
+  const tabs = tabsShowing(copy);
+  applyUpdate(copy, presets, plan, now);
+  copy.machineBank = letter;
+  if (isReceivedBankName(copy.name)) copy.name = uniqueBankName(receivedBankName(letter, now), libraryNames(copy));
+  for (const tab of tabs) { BANKS[tab] = copy.presets; clearDirtyBank(tab); }
+  showLibraryBank(letter, copy);
+  persist(copy);
+  return `Bank ${letter} updated in the library: <span class="count">${escHtml(updateSummary(plan))}</span>.`;
+}
+
+function updateQuestion(copy: LibraryBank, letter: BankLetter, plan: UpdatePlan): string {
+  const list = (title: string, refs: SlotRef[]) => refs.length
+    ? `\n${title}\n` + refs.slice(0, 8).map(r => `  • ${letter}${r.slot + 1} ${r.name ?? '(unnamed)'}`).join('\n') +
+      (refs.length > 8 ? `\n  … and ${refs.length - 8} more` : '') + '\n'
+    : '';
+  return `Bank ${letter} received. Update "${copy.name}" in the library?\n` +
+    list('Replaced by the version on the Artemis:', plan.edited) +
+    list('No longer on the Artemis, removed from this bank:', plan.removed) +
+    '\nOK: update (stars, styles and origins are kept).\nCancel: keep that bank as it is and add the received one as a new bank.';
 }
 
 function showLibraryBank(letter: BankLetter, bank: LibraryBank): void {
@@ -1189,8 +1224,12 @@ Object.assign(window, {
 // MIDI callbacks
 // ---------------------------------------------------------------------------
 initMidiCallbacks({
-  onBankLoaded(letter, presets) {
-    addToLibrary(letter, receivedBankName(letter, new Date()), presets);
+  onBankLoaded(letter, presets, identified) {
+    const note = identified ? updateMachineCopy(letter, presets) : null;
+    if (note === null) {
+      const bank = addToLibrary(letter, receivedBankName(letter, new Date()), presets);
+      if (identified) bank.machineBank = letter;
+    }
     clearDirtyBank(letter);
     renderBankTabs();
     switchBank(letter);
@@ -1199,6 +1238,7 @@ initMidiCallbacks({
       renderBackup();
       if (backupReceived.size === BANK_LETTERS.length) finishArtemisBackup(true);
     }
+    return note ?? undefined;
   },
   onPresetLoaded(letter, slot, preset) {
     if (!BANKS[letter]) BANKS[letter] = [];

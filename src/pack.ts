@@ -40,7 +40,8 @@ export function soundDifferences(a: ArtemisPreset, b: ArtemisPreset): number {
   return countDifferences(a.base as Json, b.base as Json);
 }
 
-const sameName = (a: ArtemisPreset, b: ArtemisPreset) =>
+/** Same name, case and surrounding spaces aside; unnamed presets never match. */
+export const sameName = (a: ArtemisPreset, b: ArtemisPreset) =>
   !!a.name && a.name.trim().toLowerCase() === b.name?.trim().toLowerCase();
 
 /** Whether a preset is one of the pack's: untouched ('same'), tweaked ('edited'), or not (null). */

@@ -32,6 +32,8 @@ export interface LibraryBank {
   origin?: PresetOrigin;
   /** Name of the sound pack the bank comes from, e.g. "Creatures (Limbic Bits)". */
   pack?: string;
+  /** The machine bank this is the copy of: receiving that bank again updates it. */
+  machineBank?: BankLetter;
   createdAt: string;
   updatedAt: string;
 }
@@ -51,6 +53,25 @@ export function receivedBankName(letter: BankLetter, now: Date): string {
   const two = (n: number) => String(n).padStart(2, '0');
   const day = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
   return `Bank ${letter} · ${day} ${two(now.getHours())}:${two(now.getMinutes())}`;
+}
+
+const RECEIVED_NAME = /^Bank ([A-H]) · \d{4}-\d\d-\d\d \d\d:\d\d(?: \(\d+\))?$/;
+
+/** Whether a name is one given automatically to a received bank (the user has not renamed it). */
+export function isReceivedBankName(name: string): boolean {
+  return RECEIVED_NAME.test(name);
+}
+
+/** The machine bank a library bank is the copy of, if any. */
+export function machineLetter(bank: LibraryBank): BankLetter | null {
+  return bank.machineBank ?? (RECEIVED_NAME.exec(bank.name)?.[1] as BankLetter | undefined) ?? null;
+}
+
+/** The library's current copy of a machine bank: the most recently updated one. */
+export function machineCopy(banks: LibraryBank[], letter: BankLetter): LibraryBank | undefined {
+  return banks
+    .filter(b => machineLetter(b) === letter)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
 }
 
 export function bankNameFromFile(fileName: string): string {
@@ -180,6 +201,7 @@ export interface ManifestEntry {
   file: string;
   origin?: PresetOrigin;
   pack?: string;
+  machineBank?: BankLetter;
   createdAt: string;
   updatedAt: string;
   meta: Array<PresetMeta | null>;
@@ -208,6 +230,7 @@ export function buildManifest(banks: LibraryBank[]): LibraryManifest {
       id: b.id, name: b.name, file: `${stem}.syx`,
       ...(b.origin ? { origin: b.origin } : {}),
       ...(b.pack ? { pack: b.pack } : {}),
+      ...(b.machineBank ? { machineBank: b.machineBank } : {}),
       createdAt: b.createdAt, updatedAt: b.updatedAt,
       meta: Array.from({ length: b.meta.length }, (_, i) => (isEmptyMeta(b.meta[i]) ? null : { ...b.meta[i] })),
     };
@@ -232,6 +255,7 @@ export function restoreFromManifest(manifest: unknown, presetsByFile: Record<str
       id: e.id, name: e.name, presets, meta: Array.isArray(e.meta) ? e.meta : [],
       ...(e.origin && ORIGINS.includes(e.origin) ? { origin: e.origin } : {}),
       ...(typeof e.pack === 'string' && e.pack ? { pack: e.pack } : {}),
+      ...(typeof e.machineBank === 'string' && /^[A-H]$/.test(e.machineBank) ? { machineBank: e.machineBank } : {}),
       createdAt: e.createdAt, updatedAt: e.updatedAt,
     });
   }

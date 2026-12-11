@@ -319,6 +319,7 @@ table.data tr.active td{color:var(--text)}
   <ul>
     <li><strong>Library</strong> (header) — open a saved bank in the current tab, rename it, download it, or delete it.</li>
     <li><strong>Backup Artemis</strong> (MIDI bar or Library) — saves the whole machine: the app listens, you export BANK A to H from the Artemis menu, each bank is filed in the library, and the backup .zip downloads once all eight are in.</li>
+    <li><strong>Updating from the Artemis</strong> — the machine cannot sync by itself: after changing sounds on it, export the bank again (or run Backup Artemis). The copy in the library is updated instead of duplicated, and stars, styles and origins stay on the presets still there, even moved to another slot. If the update would replace or drop a sound, the app lists them and asks first; Cancel keeps both banks.</li>
     <li><strong>Download backup</strong> — one .zip with every bank and your stars and styles. The library lives only in this browser: keep a backup.</li>
     <li><strong>Stars</strong> — click the stars next to the preset name; click the current rating again to clear it.</li>
     <li><strong>Style</strong> — what kind of sound it is (Bass, Lead, Pad, Pluck, Keys...). To change it, select the preset and pick a style in the menu right of the stars; <em>Auto</em> goes back to the guess made from the sound's settings. A stored sequence or arpeggio does not change the style: it is shown as <code>SEQ</code> or <code>ARP</code> next to it.</li>
@@ -331,7 +332,7 @@ table.data tr.active td{color:var(--text)}
   <p class="help-note">Requires Chrome or Edge with SysEx access granted. The MIDI bar is the strip fixed to the bottom of the window.</p>
   <p><strong>IN side</strong> — select your Artemis input port, then click <strong>Listen</strong>. Trigger a preset or bank export from the Artemis front panel; the app loads the data automatically. Click <strong>Stop</strong> to stop listening, or <strong>Clear</strong> to discard buffered data.</p>
   <p><strong>Single preset received</strong> — loads into the currently selected bank slot. An orange ● appears next to the slot if it already had edits; receiving clears it.</p>
-  <p><strong>Bank dump received</strong> — all 64 presets load into the identified bank, or the first free bank if unidentified.</p>
+  <p><strong>Bank dump received</strong> — all 64 presets load into the identified bank, or the first free bank if unidentified. A bank the library already has a copy of updates that copy.</p>
   <p><strong>OUT side</strong> — select your Artemis output port, then use <strong>Send Preset</strong> or <strong>Send Bank</strong>.</p>
   <p><strong>Send Preset</strong> — loads the preset into Artemis temp memory for audition. Save from the front panel if you want to keep it.</p>
   <p><strong>Send Bank</strong> — sends all 64 presets. The Artemis prompts you to choose a destination bank slot.</p>
