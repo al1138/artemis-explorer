@@ -24,6 +24,8 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Preset editing — ✎ Edit / Done toggle in detail view; sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
 - MIDI footer bar — persistent bottom strip replacing floating panel; IN/OUT sections with connectivity dots (red/green); buttons disabled until port selected
 - Firmware 1.2.0 compatibility — presets upgraded to `format_schema` 2 on send and download; four new modulation sources and the two new BBD effects shown
+- Effect settings editable (algorithm, mix and per-algorithm settings are written inside their effect block); bipolar sliders for -1..1 parameters; Seq/Arp shown read-only
+- Send Bank refuses an incomplete bank; non-ASCII preset names are escaped so they can be sent over SysEx
 - Sidebar preset names no longer include category suffix (badge already shows it)
 
 ---

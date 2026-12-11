@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paramKind, applyParamEdit } from '../params';
+import { paramKind, paramRange, applyParamEdit } from '../params';
 import type { PresetBase } from '../types';
 
 describe('paramKind', () => {
@@ -59,5 +59,67 @@ describe('applyParamEdit', () => {
     const base: PresetBase = { lpf_cut: 0.1 };
     applyParamEdit(base, 'lpf_cut', '');
     expect(base.lpf_cut).toBe(0.1);
+  });
+});
+
+describe('applyParamEdit on nested settings', () => {
+  const fxBase = (): PresetBase => ({
+    delays: {
+      typ: 'BBDDelay', mix: 0.2, bpm_sync: false,
+      bbd: { time_v2: 0.25, time: 0.25, feedback: 0.7 },
+      ping_pong: { time: 0.5, pan: false },
+    },
+  });
+
+  it('writes an effect setting inside its effect block, not at the root of base', () => {
+    const base = fxBase();
+    applyParamEdit(base, 'delays.mix', '0.6');
+    applyParamEdit(base, 'delays.bbd.feedback', '0.4');
+    expect(base.delays!.mix).toBe(0.6);
+    expect((base.delays!['bbd'] as Record<string, number>)['feedback']).toBe(0.4);
+    expect(Object.keys(base)).toEqual(['delays']);
+  });
+
+  it('keeps the type of the value it replaces', () => {
+    const base = fxBase();
+    applyParamEdit(base, 'delays.typ', 'PingPong');
+    applyParamEdit(base, 'delays.bpm_sync', 'true');
+    applyParamEdit(base, 'delays.ping_pong.pan', 'true');
+    expect(base.delays!.typ).toBe('PingPong');
+    expect(base.delays!['bpm_sync']).toBe(true);
+    expect((base.delays!['ping_pong'] as Record<string, unknown>)['pan']).toBe(true);
+  });
+
+  it('updates the _v2 twin of a delay time when the preset has one', () => {
+    const base = fxBase();
+    applyParamEdit(base, 'delays.bbd.time', '0.8');
+    applyParamEdit(base, 'delays.ping_pong.time', '0.1');
+    expect(base.delays!['bbd']).toEqual({ time_v2: 0.8, time: 0.8, feedback: 0.7 });
+    expect(base.delays!['ping_pong']).toEqual({ time: 0.1, pan: false });
+  });
+
+  it('ignores a path that does not exist in the preset', () => {
+    const base = fxBase();
+    const before = JSON.stringify(base);
+    applyParamEdit(base, 'reverbs.large.size', '0.5');
+    expect(JSON.stringify(base)).toBe(before);
+  });
+});
+
+describe('paramRange', () => {
+  it('is 0 to 1 for most parameters', () => {
+    expect(paramRange('lpf_cut')).toEqual([0, 1]);
+    expect(paramRange('delays.bbd.feedback')).toEqual([0, 1]);
+  });
+
+  it('is -1 to 1 for the parameters the machine stores as bipolar', () => {
+    for (const path of [
+      'vco_sub_noise', 'vco_2_tune', 'reverbs.small.damping', 'reverbs.shimmer.pitch',
+      'modulations.flanger.feedback', 'modulations.pitch_shifter.pitch_left', 'delays.bbd_playground.offset',
+    ]) expect(paramRange(path)).toEqual([-1, 1]);
+  });
+
+  it('is 0 to 2 for level', () => {
+    expect(paramRange('level')).toEqual([0, 2]);
   });
 });

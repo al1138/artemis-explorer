@@ -6,7 +6,10 @@ const SYSEX_END = 0xf7;
 const BANK_INDEX: Record<BankLetter, number> = { A:0, B:1, C:2, D:3, E:4, F:5, G:6, H:7 };
 
 function encodeSyxMessage(json: unknown): Uint8Array {
-  const payload = new TextEncoder().encode(JSON.stringify(json));
+  // SysEx data bytes are 7-bit: escape everything else (accents, emoji) as \uXXXX.
+  const ascii = JSON.stringify(json).replace(/[\u007f-\uffff]/g,
+    c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const payload = new TextEncoder().encode(ascii);
   return new Uint8Array([...DREADBOX_HEADER, ...payload, SYSEX_END]);
 }
 
@@ -35,17 +38,23 @@ export function buildSyx(presets: ArtemisPreset[]): Uint8Array {
 /**
  * Build a BankBackup SysEx dump for sending a full bank to Artemis.
  *
- * Format: {"BankBackup": N} header + exactly 64 preset messages.
- * Pads with empty presets if fewer than 64 are provided; truncates if more.
+ * Format: {"BankBackup": N} header + exactly 64 preset messages; anything
+ * past the 64th preset is dropped. Throws on an incomplete bank: there is no
+ * valid "empty" preset to pad with, and the machine rejects malformed ones.
  * Artemis will show a prompt to choose which bank slot to load into.
  */
 export function buildBankSyx(bankLetter: BankLetter, presets: ArtemisPreset[]): Uint8Array {
-  const padded: ArtemisPreset[] = presets.slice(0, 64);
-  while (padded.length < 64) padded.push({});
+  if (!isCompleteBank(presets)) throw new Error('A bank needs 64 presets.');
   return concatMessages([
     encodeSyxMessage({ BankBackup: BANK_INDEX[bankLetter] }),
-    ...padded.map(p => encodeSyxMessage(upgradePreset(p))),
+    ...presets.slice(0, 64).map(p => encodeSyxMessage(upgradePreset(p))),
   ]);
+}
+
+/** True when the first 64 slots all hold a preset with sound data. */
+export function isCompleteBank(presets: ArtemisPreset[]): boolean {
+  const slots = Array.from({ length: 64 }, (_, i) => presets[i]);
+  return slots.every(p => p?.base !== undefined);
 }
 
 /**

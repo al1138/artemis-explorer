@@ -1,9 +1,9 @@
 import { parseSyx } from './parser';
 import { classifyPreset, presetDisplayName } from './classifier';
-import { buildSyx } from './sysex-builder';
+import { buildSyx, isCompleteBank } from './sysex-builder';
 import { resolveBankTarget } from './bank-target';
 import { MOD_SOURCES } from './schema';
-import { paramKind, applyParamEdit } from './params';
+import { paramKind, paramRange, applyParamEdit } from './params';
 import { fxAlgorithmKey } from './fx';
 import {
   initMidi, initMidiCallbacks, toggleListen, clearMidiBuffer,
@@ -95,12 +95,15 @@ const KNOWN_ENUM_VALUES: Record<string, string[]> = {
   play_mode: ['Poly', 'Mono', 'Unison', '_3x2', '_2x3'],
 };
 
-function getEnumOptions(key: string): string[] {
-  if (KNOWN_ENUM_VALUES[key]) return KNOWN_ENUM_VALUES[key]!;
+/** Choices for an enum parameter: every value it takes across the loaded banks. */
+function getEnumOptions(path: string): string[] {
+  if (KNOWN_ENUM_VALUES[path]) return KNOWN_ENUM_VALUES[path]!;
+  const keys = path.split('.');
   const seen = new Set<string>();
   for (const l of BANK_LETTERS) {
     for (const p of BANKS[l] ?? []) {
-      const v = (p.base as Record<string, unknown> | undefined)?.[key];
+      let v: unknown = p?.base;
+      for (const k of keys) v = (v as Record<string, unknown> | undefined)?.[k];
       if (typeof v === 'string') seen.add(v);
     }
   }
@@ -159,26 +162,31 @@ function midiNote(n: number): string {
   return (ns[n % 12] ?? '') + (Math.floor(n / 12) - 1);
 }
 
-function paramRow(key: string, val: unknown, color: string): string {
+/**
+ * One parameter line. `path` locates the value inside `base` (`delays.bbd.time`
+ * for effect settings); `null` makes the line read-only even in edit mode.
+ */
+function paramRow(key: string, val: unknown, color: string, path: string | null = key): string {
   const name = NAMES[key] ?? key.replace(/_/g, ' ');
-  if (editMode && !READ_ONLY_PARAMS.has(key)) {
+  if (editMode && path !== null && !READ_ONLY_PARAMS.has(path)) {
+    const kind = paramKind(path, val);
     let control: string;
-    if (paramKind(key) === 'boolean') {
+    if (kind === 'boolean') {
       const bval = !!val;
-      control = `<button class="toggle-btn${bval ? ' on' : ''}" onclick="setParam('${key}','${!bval}')">${bval ? 'ON' : 'OFF'}</button>`;
-    } else if (paramKind(key) === 'enum') {
-      const opts = getEnumOptions(key)
+      control = `<button class="toggle-btn${bval ? ' on' : ''}" onclick="setParam('${path}','${!bval}')">${bval ? 'ON' : 'OFF'}</button>`;
+    } else if (kind === 'enum') {
+      const opts = getEnumOptions(path)
         .map(o => `<option value="${escHtml(o)}"${o === val ? ' selected' : ''}>${escHtml(o)}</option>`)
         .join('');
-      control = `<select class="param-select" onchange="setParam('${key}',this.value)">${opts}</select>`;
-    } else if (key === 'bpm') {
-      control = `<input type="number" class="param-num" min="60" max="300" step="1" value="${Math.round(Number(val ?? 120))}" oninput="setParam('${key}',this.value)">`;
-    } else if (key === 'vco_2_tune') {
-      control = `<input type="number" class="param-num" min="-24" max="24" step="1" value="${Math.round(Number(val ?? 0))}" oninput="setParam('${key}',this.value)">`;
+      control = `<select class="param-select" onchange="setParam('${path}',this.value)">${opts}</select>`;
+    } else if (path === 'bpm') {
+      control = `<input type="number" class="param-num" min="60" max="300" step="1" value="${Math.round(Number(val ?? 120))}" oninput="setParam('${path}',this.value)">`;
     } else {
-      control = `<input type="range" class="param-slider" min="0" max="1" step="0.001" value="${Number(val ?? 0).toFixed(3)}" oninput="setParam('${key}',this.value)">`;
+      const n = Number(val ?? 0);
+      const [lo, hi] = paramRange(path);
+      control = `<input type="range" class="param-slider" min="${Math.min(lo, n)}" max="${Math.max(hi, n)}" step="0.001" value="${n.toFixed(3)}" oninput="setParam('${path}',this.value)">`;
     }
-    return `<div class="pr"><div class="pr-n">${name}</div>${control}<div class="pr-v" id="pv-${key}">${fmt(val)}</div></div>`;
+    return `<div class="pr"><div class="pr-n">${name}</div>${control}<div class="pr-v" id="pv-${path}">${fmt(val)}</div></div>`;
   }
   const f = fmt(val);
   const isNum = typeof val === 'number';
@@ -321,15 +329,15 @@ function renderDetail(): void {
   for (const fx of FX_SECTIONS) {
     const d = (b as Record<string, unknown>)[fx.id] as Record<string, unknown> | undefined;
     if (!d) continue;
-    let rows = paramRow('typ', d['typ'], fx.c) + paramRow('mix', d['mix'], fx.c);
+    let rows = paramRow('typ', d['typ'], fx.c, `${fx.id}.typ`) + paramRow('mix', d['mix'], fx.c, `${fx.id}.mix`);
     for (const [k, v] of Object.entries(d)) {
       if (['typ', 'mix'].includes(k) || typeof v === 'object') continue;
-      rows += paramRow(k, v, fx.c);
+      rows += paramRow(k, v, fx.c, `${fx.id}.${k}`);
     }
     const algoKey = fxAlgorithmKey(String(d['typ'] ?? ''), d);
     if (algoKey) {
       for (const [k, v] of Object.entries(d[algoKey] as Record<string, unknown>)) {
-        if (!k.endsWith('_v2')) rows += paramRow(k, v, fx.c); // _v2 twins repeat the legacy value
+        if (!k.endsWith('_v2')) rows += paramRow(k, v, fx.c, `${fx.id}.${algoKey}.${k}`); // _v2 twins repeat the legacy value
       }
     }
     html += `<div class="card"><div class="card-head open" onclick="this.classList.toggle('open');this.nextElementSibling.classList.toggle('open')"><div class="card-dot" style="background:${fx.c}"></div><div class="card-title">${fx.t}</div><div class="card-chevron">▶</div></div><div class="card-body open">${rows}</div></div>`;
@@ -337,15 +345,16 @@ function renderDetail(): void {
 
   if (b.seq) {
     const seq = b.seq;
-    let rows = paramRow('typ', seq.typ, 'var(--c-seq)');
+    // Sequencer and arpeggiator settings are shown read-only (path = null).
+    let rows = paramRow('typ', seq.typ, 'var(--c-seq)', null);
     if (seq.arpeggiator) {
-      for (const [k, v] of Object.entries(seq.arpeggiator)) rows += paramRow(k, v, 'var(--c-seq)');
+      for (const [k, v] of Object.entries(seq.arpeggiator)) rows += paramRow(k, v, 'var(--c-seq)', null);
     }
     if (seq.sequencer) {
       const sq = seq.sequencer;
-      if (sq.length !== undefined) rows += paramRow('length', sq.length, 'var(--c-seq)');
-      if (sq.divisions !== undefined) rows += paramRow('divisions', sq.divisions, 'var(--c-seq)');
-      if (sq.gate !== undefined) rows += paramRow('gate', sq.gate, 'var(--c-seq)');
+      if (sq.length !== undefined) rows += paramRow('length', sq.length, 'var(--c-seq)', null);
+      if (sq.divisions !== undefined) rows += paramRow('divisions', sq.divisions, 'var(--c-seq)', null);
+      if (sq.gate !== undefined) rows += paramRow('gate', sq.gate, 'var(--c-seq)', null);
       if (sq.steps) {
         let sg = '<div class="seq-grid">';
         const len = sq.length ?? 64;
@@ -602,13 +611,12 @@ function toggleEditMode(): void {
   renderDetail();
 }
 
-function setParam(key: string, raw: string): void {
+function setParam(path: string, raw: string): void {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
   if (!p) return;
   if (!p.base) p.base = {};
-  const b = p.base as Record<string, unknown>;
 
-  applyParamEdit(p.base, key, raw);
+  applyParamEdit(p.base, path, raw);
 
   if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
   renderBankTabs();
@@ -621,8 +629,14 @@ function setParam(key: string, raw: string): void {
     `${mode} · BPM ${(base.bpm ?? 120).toFixed(0)} · Drive: ${base.drive_mode ?? 'Off'} · Right-click presets in sidebar to compare`;
 
   // Patch value label in-place (avoids full re-render so slider keeps focus)
-  const valEl = document.getElementById(`pv-${key}`);
-  if (valEl) valEl.textContent = fmt(b[key]);
+  let stored: unknown = p.base;
+  for (const k of path.split('.')) stored = (stored as Record<string, unknown> | undefined)?.[k];
+  const valEl = document.getElementById(`pv-${path}`);
+  if (valEl) valEl.textContent = fmt(stored);
+
+  // Redraw the cards when a slider is not what changed: a different effect
+  // algorithm has different settings, and a switch must show its new state.
+  if (path.endsWith('.typ') || typeof stored === 'boolean') renderDetail();
 }
 
 function setPresetName(value: string): void {
@@ -658,6 +672,10 @@ async function sendCurrentPreset(): Promise<void> {
 
 async function sendCurrentBank(): Promise<void> {
   if (!activeBank || !BANKS[activeBank]) { document.getElementById('midiStatus')!.textContent = 'No bank loaded.'; return; }
+  if (!isCompleteBank(BANKS[activeBank]!)) {
+    document.getElementById('midiStatus')!.textContent = `Bank ${activeBank} is incomplete: a bank needs 64 presets. Nothing was sent.`;
+    return;
+  }
   await sendBank(activeBank, BANKS[activeBank]!);
 }
 

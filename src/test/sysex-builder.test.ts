@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildSyx, buildBankSyx } from '../sysex-builder';
+import { buildSyx, buildBankSyx, isCompleteBank } from '../sysex-builder';
 import { parseSyx } from '../parser';
 import type { ArtemisPreset, BankLetter } from '../types';
 
@@ -64,6 +64,14 @@ describe('buildSyx', () => {
     expect(recovered[1]).toMatchObject(PRESET_B);
   });
 
+  it('escapes non-ASCII characters, since SysEx data bytes must stay below 0x80', () => {
+    const accented: ArtemisPreset = { name: 'Été 🎹', base: { play_mode: 'Poly' } };
+    const out = buildSyx([accented]);
+    const dataBytes = [...out].filter(b => b !== 0xf0 && b !== 0xf7);
+    expect(Math.max(...dataBytes)).toBeLessThan(0x80);
+    expect(parseSyx(out.buffer as ArrayBuffer)[0]!.name).toBe('Été 🎹');
+  });
+
   it('emits presets in the format firmware 1.2.0 accepts (format_schema 2)', () => {
     const [sent] = parseSyx(buildSyx([PRESET_A]).buffer as ArrayBuffer);
     expect(sent!.format_schema).toBe(2);
@@ -112,9 +120,17 @@ describe('buildBankSyx', () => {
     expect(countMessages(out)).toBe(65);
   });
 
-  it('pads to 64 preset messages when fewer presets provided', () => {
-    const out = buildBankSyx('A', [PRESET_A, PRESET_B]);
-    expect(countMessages(out)).toBe(65); // 1 header + 64 (2 real + 62 padding)
+  it('refuses an incomplete bank rather than sending empty presets the machine would reject', () => {
+    expect(() => buildBankSyx('A', [PRESET_A, PRESET_B])).toThrow(/64/);
+  });
+
+  it('refuses a bank with an empty slot', () => {
+    const withHole = [...SIXTY_FOUR_PRESETS];
+    delete withHole[10];
+    expect(() => buildBankSyx('A', withHole)).toThrow(/64/);
+    expect(isCompleteBank(withHole)).toBe(false);
+    expect(isCompleteBank(SIXTY_FOUR_PRESETS)).toBe(true);
+    expect(isCompleteBank([...SIXTY_FOUR_PRESETS.slice(0, 63), {}])).toBe(false);
   });
 
   it('truncates to 64 preset messages when more than 64 provided', () => {

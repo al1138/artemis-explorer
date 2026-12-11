@@ -19,22 +19,66 @@ const ENUM_PARAMS = new Set([
  */
 const TWINNED_PARAMS = new Set(['lfo_1_rate', 'lfo_2_rate']);
 
-/** How a `base` parameter is stored. A value of the wrong JSON type makes the machine reject the preset. */
-export function paramKind(key: string): ParamKind {
-  if (BOOLEAN_PARAMS.has(key)) return 'boolean';
-  if (ENUM_PARAMS.has(key)) return 'enum';
+/** Settings stored from -1 to 1, whichever effect they belong to. */
+const BIPOLAR_PARAMS = new Set([
+  'vco_sub_noise', 'vco_2_tune', 'damping', 'offset', 'pitch', 'pitch_left', 'pitch_right',
+  'grains', 'mod_frequency',
+]);
+
+function leafOf(path: string): string {
+  return path.slice(path.lastIndexOf('.') + 1);
+}
+
+/**
+ * How a parameter is stored. A value of the wrong JSON type makes the machine
+ * reject the preset.
+ *
+ * `path` is a key of `base`, or a dotted path into it for effect settings
+ * (`delays.bbd.time`). Effect settings take the type of their `current` value.
+ */
+export function paramKind(path: string, current?: unknown): ParamKind {
+  if (path.includes('.')) {
+    if (typeof current === 'boolean') return 'boolean';
+    if (typeof current === 'string') return 'enum';
+    return 'number';
+  }
+  if (BOOLEAN_PARAMS.has(path)) return 'boolean';
+  if (ENUM_PARAMS.has(path)) return 'enum';
   return 'number';
 }
 
-/** Write a value coming from a form control into `base`, with the JSON type the machine expects. */
-export function applyParamEdit(base: PresetBase, key: string, raw: string): void {
-  const b = base as Record<string, unknown>;
-  const kind = paramKind(key);
-  if (kind === 'boolean') { b[key] = raw === 'true'; return; }
-  if (kind === 'enum') { b[key] = raw; return; }
+/** Lowest and highest value the machine stores for a numeric parameter, as seen in its exports. */
+export function paramRange(path: string): [number, number] {
+  const leaf = leafOf(path);
+  if (BIPOLAR_PARAMS.has(leaf)) return [-1, 1];
+  if (leaf === 'feedback' && path.startsWith('modulations.')) return [-1, 1];
+  if (path === 'level') return [0, 2];
+  return [0, 1];
+}
+
+/**
+ * Write a value coming from a form control into `base`, with the JSON type
+ * the machine expects. A dotted path that does not exist in the preset is
+ * ignored, so an edit can never add a key the machine does not know.
+ */
+export function applyParamEdit(base: PresetBase, path: string, raw: string): void {
+  const keys = path.split('.');
+  const key = keys.pop()!;
+  let target = base as Record<string, unknown>;
+  for (const k of keys) {
+    const next = target[k];
+    if (typeof next !== 'object' || next === null) return;
+    target = next as Record<string, unknown>;
+  }
+  if (keys.length > 0 && !(key in target)) return;
+
+  const kind = paramKind(path, target[key]);
+  if (kind === 'boolean') { target[key] = raw === 'true'; return; }
+  if (kind === 'enum') { target[key] = raw; return; }
 
   const n = parseFloat(raw);
   if (Number.isNaN(n)) return;
-  b[key] = n;
-  if (TWINNED_PARAMS.has(key)) b[`${key}_v2`] = n;
+  target[key] = n;
+  const twinKey = `${key}_v2`;
+  if (TWINNED_PARAMS.has(path) || twinKey in target) target[twinKey] = n;
 }
