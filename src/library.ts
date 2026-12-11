@@ -18,6 +18,8 @@ export interface PresetMeta {
   style?: string;
   /** Origin of this preset when it differs from its bank's; absent to follow the bank. */
   origin?: PresetOrigin;
+  /** Name of the sound pack this preset comes from, when it has its own origin. */
+  pack?: string;
 }
 
 export interface LibraryBank {
@@ -28,6 +30,8 @@ export interface LibraryBank {
   meta: Array<PresetMeta | null | undefined>;
   /** Origin of the bank's presets unless a preset says otherwise; absent when unknown. */
   origin?: PresetOrigin;
+  /** Name of the sound pack the bank comes from, e.g. "Creatures (Limbic Bits)". */
+  pack?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -88,19 +92,48 @@ export function setStyle(bank: LibraryBank, slot: number, style: string | null):
   if (style) meta.style = style; else delete meta.style;
 }
 
-/** Say where every preset of a bank comes from; null for unknown. */
-export function setBankOrigin(bank: LibraryBank, origin: PresetOrigin | null): void {
-  if (origin) bank.origin = origin; else delete bank.origin;
+function writeSource(target: { origin?: PresetOrigin; pack?: string }, origin: PresetOrigin | null, pack?: string): void {
+  delete target.origin;
+  delete target.pack;
+  if (!origin) return;
+  target.origin = origin;
+  if (pack?.trim()) target.pack = pack.trim();
+}
+
+/** Say where every preset of a bank comes from, and from which pack; null for unknown. */
+export function setBankOrigin(bank: LibraryBank, origin: PresetOrigin | null, pack?: string): void {
+  writeSource(bank, origin, pack);
 }
 
 /** Say where one preset comes from; null to follow its bank again. */
-export function setOrigin(bank: LibraryBank, slot: number, origin: PresetOrigin | null): void {
-  const meta = metaAt(bank, slot);
-  if (origin) meta.origin = origin; else delete meta.origin;
+export function setOrigin(bank: LibraryBank, slot: number, origin: PresetOrigin | null, pack?: string): void {
+  writeSource(metaAt(bank, slot), origin, pack);
+}
+
+export interface PresetSource {
+  origin: PresetOrigin | null;
+  pack: string | null;
+}
+
+/** A preset with its own origin answers for itself; the others follow their bank. */
+export function presetSource(bank: LibraryBank, slot: number): PresetSource {
+  const own = bank.meta[slot];
+  const from = own?.origin ? own : bank;
+  return { origin: from.origin ?? null, pack: from.pack ?? null };
 }
 
 export function presetOrigin(bank: LibraryBank, slot: number): PresetOrigin | null {
-  return bank.meta[slot]?.origin ?? bank.origin ?? null;
+  return presetSource(bank, slot).origin;
+}
+
+/** Every pack name used in the given banks, sorted. */
+export function packNames(banks: LibraryBank[]): string[] {
+  const names = new Set<string>();
+  for (const b of banks) {
+    if (b.pack) names.add(b.pack);
+    for (const m of b.meta) if (m?.pack) names.add(m.pack);
+  }
+  return [...names].sort((x, y) => x.localeCompare(y));
 }
 
 export function presetStyle(preset: ArtemisPreset, meta: PresetMeta | null | undefined): string {
@@ -121,13 +154,15 @@ export interface PresetFilter {
   minStars?: number;
   style?: string;
   origin?: PresetOrigin;
+  pack?: string;
 }
 
-/** `origin` is the preset's effective origin (see presetOrigin), needed only to filter on it. */
+/** `source` is the preset's effective origin and pack (see presetSource), needed only to filter on them. */
 export function matchesFilter(
-  preset: ArtemisPreset, meta: PresetMeta | null | undefined, filter: PresetFilter, origin: PresetOrigin | null = null,
+  preset: ArtemisPreset, meta: PresetMeta | null | undefined, filter: PresetFilter, source: Partial<PresetSource> = {},
 ): boolean {
-  if (filter.origin && origin !== filter.origin) return false;
+  if (filter.origin && source.origin !== filter.origin) return false;
+  if (filter.pack && source.pack !== filter.pack) return false;
   if (filter.minStars && (meta?.stars ?? 0) < filter.minStars) return false;
   if (filter.style && presetStyle(preset, meta) !== filter.style) return false;
   return true;
@@ -144,6 +179,7 @@ export interface ManifestEntry {
   name: string;
   file: string;
   origin?: PresetOrigin;
+  pack?: string;
   createdAt: string;
   updatedAt: string;
   meta: Array<PresetMeta | null>;
@@ -171,6 +207,7 @@ export function buildManifest(banks: LibraryBank[]): LibraryManifest {
     return {
       id: b.id, name: b.name, file: `${stem}.syx`,
       ...(b.origin ? { origin: b.origin } : {}),
+      ...(b.pack ? { pack: b.pack } : {}),
       createdAt: b.createdAt, updatedAt: b.updatedAt,
       meta: Array.from({ length: b.meta.length }, (_, i) => (isEmptyMeta(b.meta[i]) ? null : { ...b.meta[i] })),
     };
@@ -194,6 +231,7 @@ export function restoreFromManifest(manifest: unknown, presetsByFile: Record<str
     banks.push({
       id: e.id, name: e.name, presets, meta: Array.isArray(e.meta) ? e.meta : [],
       ...(e.origin && ORIGINS.includes(e.origin) ? { origin: e.origin } : {}),
+      ...(typeof e.pack === 'string' && e.pack ? { pack: e.pack } : {}),
       createdAt: e.createdAt, updatedAt: e.updatedAt,
     });
   }

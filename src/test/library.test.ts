@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   createLibraryBank, uniqueBankName, bankNameFromFile, receivedBankName, pruneWorkspace,
   setStars, setStyle, presetStyle, bankSummary, matchesFilter,
-  setOrigin, setBankOrigin, presetOrigin, ORIGINS,
+  setOrigin, setBankOrigin, presetOrigin, presetSource, packNames, ORIGINS,
   buildManifest, restoreFromManifest,
 } from '../library';
 import { STYLES, classifyPreset } from '../classifier';
@@ -142,9 +142,51 @@ describe('origin', () => {
     setBankOrigin(b, 'factory');
     setOrigin(b, 1, 'personal');
     const kept = (origin: 'factory' | 'personal') =>
-      [0, 1].filter(i => matchesFilter(b.presets[i]!, b.meta[i], { origin }, presetOrigin(b, i)));
+      [0, 1].filter(i => matchesFilter(b.presets[i]!, b.meta[i], { origin }, presetSource(b, i)));
     expect(kept('factory')).toEqual([0]);
     expect(kept('personal')).toEqual([1]);
+  });
+
+  it('can name the pack a purchased bank or preset comes from', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased', 'Creatures (Limbic Bits)');
+    expect(presetSource(b, 0)).toEqual({ origin: 'purchased', pack: 'Creatures (Limbic Bits)' });
+    setOrigin(b, 1, 'purchased', 'Medusa (Limbic Bits)');
+    expect(presetSource(b, 1)).toEqual({ origin: 'purchased', pack: 'Medusa (Limbic Bits)' });
+  });
+
+  it('does not lend the bank\'s pack name to a preset with its own origin', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased', 'Creatures');
+    setOrigin(b, 1, 'personal');
+    expect(presetSource(b, 1)).toEqual({ origin: 'personal', pack: null });
+  });
+
+  it('drops the pack name when the origin is cleared', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased', 'Creatures');
+    setBankOrigin(b, null);
+    expect(presetSource(b, 0)).toEqual({ origin: null, pack: null });
+    expect(b.pack).toBeUndefined();
+  });
+
+  it('lists the pack names in use and filters on one', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased', 'Medusa');
+    setOrigin(b, 1, 'purchased', 'Creatures');
+    expect(packNames([b, bank()])).toEqual(['Creatures', 'Medusa']);
+    const kept = [0, 1].filter(i => matchesFilter(b.presets[i]!, b.meta[i], { pack: 'Creatures' }, presetSource(b, i)));
+    expect(kept).toEqual([1]);
+  });
+
+  it('keeps pack names in a backup', () => {
+    const b = bank();
+    setBankOrigin(b, 'purchased', 'Medusa');
+    setOrigin(b, 1, 'purchased', 'Creatures');
+    const manifest = JSON.parse(JSON.stringify(buildManifest([b])));
+    const [restored] = restoreFromManifest(manifest, { 'My sounds.syx': [PAD, BASS] });
+    expect(presetSource(restored!, 0).pack).toBe('Medusa');
+    expect(presetSource(restored!, 1).pack).toBe('Creatures');
   });
 
   it('is kept in a backup, for the bank and for single presets', () => {

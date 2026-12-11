@@ -19,7 +19,7 @@ Never implement a function before its test exists.
 - `npm run test:watch` — vitest watch (interactive dev mode)
 
 ## Architecture
-Pure functions (parser, classifier, schema, params, fx, library, sysex-builder) live in `src/` and are fully unit-tested.
+Pure functions (parser, classifier, schema, params, fx, dump, library, pack, sysex-builder) live in `src/` and are fully unit-tested.
 Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-tested — verify manually via `npm run dev`.
 
 ## Key Files
@@ -32,6 +32,7 @@ Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-test
 - `src/sysex-builder.ts` — buildSyx(presets): Uint8Array (upgrades presets before framing)
 - `src/dump.ts` — decodeSyxMessage(msg), groupDumps(payloads): received SysEx sorted into banks and presets
 - `src/library.ts` — named banks, stars, styles, filters, backup manifest (pure)
+- `src/pack.ts` — soundDifferences, findInPack, markFromPack: recognising a purchased pack's presets (pure)
 - `src/library-store.ts` — IndexedDB / localStorage persistence of the library (browser API)
 - `src/midi.ts` — Web MIDI state and handlers (browser API)
 - `src/main.ts` — UI rendering and app wiring (browser API)

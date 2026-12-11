@@ -131,7 +131,7 @@ The library exists only in this browser, for this web address. Clearing the brow
 
 - Click the stars next to a preset's name to rate it from 1 to 5. Click the current rating again to clear it.
 - In the **Table** view, the ★, Style and Origin columns can be sorted.
-- Below the search box, three menus filter the list by minimum rating, by style and by origin. The search box also matches styles.
+- Below the search box, three menus filter the list by minimum rating, by style, and by origin or pack name. The search box also matches styles.
 
 **Style** says what kind of sound a preset is: Sub Bass, Bass, Lead, Sync Lead, Aggressive Lead, Pad, Ambient Pad, Evolving Pad, Drone, Keys, Pluck, Stab, Motion, Poly.
 
@@ -143,7 +143,16 @@ The library exists only in this browser, for this web address. Clearing the brow
 
 - For a whole bank: open **Library** and use the menu on the bank's line.
 - For one preset that differs from its bank (your own sound saved in a factory bank): select it and use the second menu right of the stars. Its first entry, `Bank · ...`, follows the bank again.
-- The preset list shows the origin as a badge: **F**, **P** or **$**.
+- Choosing **Purchased** asks for the name of the sound pack, for example `Creatures (Limbic Bits)`. The name is optional.
+- The preset list shows the origin as a badge: **F**, **P** or **$**. Hover the badge to see the pack name. The search box and the origin filter also find presets by pack name.
+
+**Marking a pack you bought.** Rather than marking presets one by one:
+
+1. Open **Library** and click **Mark a purchased pack…**.
+2. Choose the `.syx` file that came with the pack.
+3. Type the pack's name.
+
+The app then looks through every bank of the library. A bank made mostly of the pack's presets is marked Purchased as a whole. In the other banks, it marks the presets that sound exactly like one of the pack's (even renamed) and those that carry a pack preset's name and have only been tweaked. A preset that merely shares a name with a pack preset but is a different sound is left alone, and so are presets you gave an origin of their own. The pack file itself is added to the library as a bank, so the original sounds are part of your backup.
 - The app cannot tell by itself where a sound comes from. A bank received from the Artemis or loaded from a file starts as "Origin unknown"; the bundled factory banks are marked Factory.
 
 Stars and styles are stored beside the presets, never inside them: nothing extra is sent to the Artemis.
