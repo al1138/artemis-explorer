@@ -55,6 +55,9 @@ body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;heig
 .mf-btn{font-family:'JetBrains Mono',monospace;font-size:9px;padding:5px 10px;border-radius:3px;cursor:pointer;border:1px solid #555;background:transparent;color:var(--text);text-transform:uppercase;letter-spacing:.5px;transition:all .12s;white-space:nowrap}
 .mf-btn:hover:not(:disabled){border-color:#aaa;color:#fff}
 .mf-btn:disabled{opacity:.2;cursor:not-allowed}
+.mf-check{font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text);display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
+.mf-check input{margin:0;accent-color:var(--accent,#6cf)}
+.mf-select.mf-channel{width:auto;min-width:0;flex:0 0 auto}
 .mf-btn.listen-btn:hover:not(:disabled){color:var(--green);border-color:rgba(74,222,128,.5)}
 .mf-btn.listen-btn.active{background:var(--green);color:var(--bg);border-color:var(--green);animation:pulse 2s infinite}
 .mf-status{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text-muted);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -269,6 +272,8 @@ table.data tr.active td{color:var(--text)}
     <select class="mf-select" id="midiOutputSelect" onchange="selectOutputPort(this.value)"><option value="">— Select Output —</option></select>
     <button class="mf-btn" id="sendPresetBtn" onclick="sendCurrentPreset()" disabled>Send Preset</button>
     <button class="mf-btn" id="sendBankBtn" onclick="sendCurrentBank()" disabled>Send Bank</button>
+    <label class="mf-check" title="When you select a preset here, the Artemis loads the preset it holds in the same bank and slot (Bank Select + Program Change). Needs PC IN and CC IN set to ON on the Artemis."><input type="checkbox" id="followCheck" onchange="setFollow(this.checked)"> Follow</label>
+    <select class="mf-select mf-channel" id="followChannel" onchange="setFollowChannel(this.value)" title="MIDI channel of the Artemis"></select>
   </div>
   <div class="mf-sep"></div>
   <div class="mf-status" id="midiStatus">Initializing MIDI…</div>
@@ -326,6 +331,7 @@ table.data tr.active td{color:var(--text)}
     <li><strong>Origin</strong> — Factory, Personal or Purchased. Set it for a whole bank in the Library panel (menu on the bank's line); for a single preset that differs from its bank, use the second menu right of the stars. A purchased sound can carry the name of its pack, e.g. "Creatures (Limbic Bits)". The list shows the origin as a badge: <strong>F</strong>, <strong>P</strong> or <strong>$</strong> (hover it for the pack name). A bank received from the Artemis starts as "Origin unknown".</li>
     <li><strong>Mark a purchased pack…</strong> (Library) — choose the <code>.syx</code> file that came with a sound pack you bought and give the pack a name. Its presets are marked Purchased, under that name, wherever they are in your library: a bank that is the pack is marked as a whole, copies in other banks one by one, including presets you have since tweaked. The pack file itself is kept as a library bank.</li>
     <li><strong>Filters</strong> — below the search box, by minimum rating, by style, and by origin or pack name.</li>
+    <li><strong>Up / Down arrows</strong> — select the previous or next preset of the list, as filtered. With Follow ticked, the Artemis changes preset too.</li>
   </ul>
 
   <h3>MIDI Bar</h3>
@@ -334,6 +340,7 @@ table.data tr.active td{color:var(--text)}
   <p><strong>Single preset received</strong> — loads into the currently selected bank slot. An orange ● appears next to the slot if it already had edits; receiving clears it.</p>
   <p><strong>Bank dump received</strong> — all 64 presets load into the identified bank, or the first free bank if unidentified. A bank the library already has a copy of updates that copy.</p>
   <p><strong>OUT side</strong> — select your Artemis output port, then use <strong>Send Preset</strong> or <strong>Send Bank</strong>.</p>
+  <p><strong>Follow</strong> — when ticked, selecting a preset here makes the Artemis load the preset it holds in the same bank and slot, and show its name (Bank Select + Program Change on the channel chosen next to the box). It plays the machine's own preset, so it assumes the bank shown is an up-to-date copy of the Artemis; nothing is written on the machine, but an unsaved tweak there is replaced. On the Artemis, set <strong>PC IN</strong> and <strong>CC IN</strong> to ON in the global menu.</p>
   <p><strong>Send Preset</strong> — loads the preset into Artemis temp memory for audition. Save from the front panel if you want to keep it.</p>
   <p><strong>Send Bank</strong> — sends all 64 presets. The Artemis prompts you to choose a destination bank slot.</p>
   <p>The coloured dot next to each section label turns green when a port is selected and connected.</p>

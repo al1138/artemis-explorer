@@ -1,5 +1,6 @@
 import { decodeSyxMessage, groupDumps } from './dump';
 import { buildSyx, buildBankSyx, splitSyxMessages } from './sysex-builder';
+import { recallMessages } from './program';
 import type { ArtemisPreset, BankLetter } from './types';
 
 const BANK_LETTERS: BankLetter[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -176,6 +177,14 @@ export async function sendPreset(preset: ArtemisPreset): Promise<void> {
     isSending = false;
     clearEchoBuffer();
   }
+}
+
+/** Make the Artemis load the preset it holds at `bank`/`slot`. Nothing is written on the machine. */
+export function recallPreset(bank: BankLetter, slot: number, channel: number): void {
+  if (!midiOutput) { setStatus('Follow: select a MIDI output port first.'); return; }
+  if (isSending) return;
+  for (const msg of recallMessages(bank, slot, channel)) midiOutput.send(msg);
+  setStatus(`Artemis: preset <span class="count">${bank}${slot + 1}</span> recalled (channel ${channel}).`);
 }
 
 export async function sendBank(bankLetter: BankLetter, presets: ArtemisPreset[]): Promise<void> {

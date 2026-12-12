@@ -10,16 +10,17 @@ import {
   setStars, setStyle, presetStyle, bankSummary, matchesFilter,
   setOrigin, setBankOrigin, presetSource, packNames, ORIGINS,
   buildManifest, restoreFromManifest, MANIFEST_FILE,
-  machineCopy, isReceivedBankName,
+  machineCopy, isReceivedBankName, machineLetter,
 } from './library';
 import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } from './library';
 import { markFromPack } from './pack';
+import { stepSlot } from './navigation';
 import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
 import type { UpdatePlan, SlotRef } from './sync';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
   initMidi, initMidiCallbacks, toggleListen, startListening, stopListening, clearMidiBuffer,
-  populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, updateMidiDots,
+  populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, recallPreset, updateMidiDots,
 } from './midi';
 import type { ArtemisPreset, BankLetter, BankSource, ViewName, ModSource } from './types';
 // JSZip is loaded from CDN via index.html script tag
@@ -449,7 +450,7 @@ function renderSidebar(): void {
       bars.map(v => `<div class="preset-mini-bar" style="height:${Math.max(2, v * 14)}px;background:${v > 0.5 ? '#fff' : '#333'}"></div>`).join('') +
       '</div>';
     const dirtyDot = isDirtyPreset ? '<span class="preset-dirty">●</span>' : '';
-    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${escHtml(name)}${dirtyDot}<div class="preset-style">${escHtml(style)}${seq ? ` · ${seq === 'Arp' ? 'ARP' : 'SEQ'}` : ''}${meta?.stars ? ` <span class="preset-stars">${'★'.repeat(meta.stars)}</span>` : ''}</div></div>${miniHtml}${origin ? `<div class="preset-origin ${origin}" title="${escHtml(sourceLabel(source))}">${ORIGIN_BADGES[origin]}</div>` : ''}<div class="preset-mode-badge">${mode}</div></div>`;
+    return `<div class="preset-item ${isActive ? 'active' : ''} ${isCompare ? 'compare-selected' : ''}" data-slot="${i}" onclick="selectPreset(${i})" oncontextmenu="toggleCompare(event,${i})"><div class="preset-num">${String(i + 1).padStart(2, '0')}</div><div class="preset-label">${escHtml(name)}${dirtyDot}<div class="preset-style">${escHtml(style)}${seq ? ` · ${seq === 'Arp' ? 'ARP' : 'SEQ'}` : ''}${meta?.stars ? ` <span class="preset-stars">${'★'.repeat(meta.stars)}</span>` : ''}</div></div>${miniHtml}${origin ? `<div class="preset-origin ${origin}" title="${escHtml(sourceLabel(source))}">${ORIGIN_BADGES[origin]}</div>` : ''}<div class="preset-mode-badge">${mode}</div></div>`;
   }).join('');
 }
 
@@ -469,9 +470,62 @@ function filterList(): void {
   if (currentView === 'table') renderTable();
 }
 
+// ---------------------------------------------------------------------------
+// Follow: selecting a preset here recalls the same bank and slot on the Artemis
+// ---------------------------------------------------------------------------
+const FOLLOW_KEY = 'artemis-explorer.follow';
+let follow: { on: boolean; channel: number } = { on: false, channel: 1 };
+try {
+  const saved = JSON.parse(localStorage.getItem(FOLLOW_KEY) ?? 'null') as Partial<typeof follow> | null;
+  if (saved) follow = { on: saved.on === true, channel: Number(saved.channel) >= 1 && Number(saved.channel) <= 16 ? Number(saved.channel) : 1 };
+} catch { /* keep the defaults */ }
+
+function saveFollow(): void {
+  try { localStorage.setItem(FOLLOW_KEY, JSON.stringify(follow)); } catch { /* not worth an error */ }
+}
+
+function initFollowControls(): void {
+  const box = document.getElementById('followCheck') as HTMLInputElement | null;
+  const sel = document.getElementById('followChannel') as HTMLSelectElement | null;
+  if (box) box.checked = follow.on;
+  if (sel) {
+    sel.innerHTML = Array.from({ length: 16 }, (_, i) => `<option value="${i + 1}">CH ${i + 1}</option>`).join('');
+    sel.value = String(follow.channel);
+  }
+}
+
+function selectArtemisOutput(): void {
+  const sel = document.getElementById('midiOutputSelect') as HTMLSelectElement | null;
+  if (!sel || sel.value) return;
+  const artemis = Array.from(sel.options).find(o => o.value && /artemis/i.test(o.textContent ?? ''));
+  if (artemis) { sel.value = artemis.value; selectOutputPort(artemis.value); }
+}
+
+function setFollow(on: boolean): void {
+  follow.on = on;
+  saveFollow();
+  if (on) recallActivePreset();
+}
+
+function setFollowChannel(value: string): void {
+  const channel = Number(value);
+  if (!(channel >= 1 && channel <= 16)) return;
+  follow.channel = channel;
+  saveFollow();
+}
+
+/** The machine bank is the one the tab's bank is the copy of; a bank with no such link stands for its tab. */
+function recallActivePreset(): void {
+  if (!follow.on || !activeBank || !BANKS[activeBank]?.[activePresetIdx]) return;
+  selectArtemisOutput();
+  const copy = tabLibraryBank(activeBank);
+  recallPreset((copy && machineLetter(copy)) ?? activeBank, activePresetIdx, follow.channel);
+}
+
 function selectPreset(i: number): void {
   editMode = false;
   activePresetIdx = i;
+  recallActivePreset();
   renderSidebar();
   if (currentView === 'detail') renderDetail();
   else document.querySelectorAll('table.data tr').forEach((tr, idx) => {
@@ -1217,6 +1271,7 @@ Object.assign(window, {
   toggleLibrary, openLibraryBank, renameLibraryBank, downloadLibraryBank, deleteLibraryBank,
   downloadLibrary, handleLibraryFile, handlePackFile,
   startArtemisBackup, finishArtemisBackup,
+  setFollow, setFollowChannel,
   updateMidiDots,
 });
 
@@ -1282,5 +1337,21 @@ if (styleFilterEl) {
 }
 renderBankTabs();
 switchBank('A');
+initFollowControls();
+
+// Up and down arrows walk the preset list, as filtered.
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest('input, select, textarea, [contenteditable="true"]')) return; // typing or choosing in a menu
+  if (document.querySelector('.help-overlay.open')) return;
+  const items = Array.from(document.querySelectorAll<HTMLElement>('#presetList .preset-item'));
+  const next = stepSlot(items.map(el => Number(el.dataset.slot)), activePresetIdx, e.key === 'ArrowDown' ? 1 : -1);
+  if (next === null) return;
+  e.preventDefault();
+  if (next === activePresetIdx) return;
+  selectPreset(next);
+  document.querySelector('#presetList .preset-item.active')?.scrollIntoView({ block: 'nearest' });
+});
 initMidi();
 restoreLibrary().then(autoLoadBanks);

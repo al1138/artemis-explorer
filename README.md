@@ -18,6 +18,7 @@ Browse, search, compare, and import/export presets. Receive presets live over We
 - **Table view** — sortable spreadsheet, filterable by play mode
 - **Compare view** — right-click 2–3 presets for side-by-side diff (differences in orange)
 - **Drag-and-drop import** — drop `.syx` bank files onto the window
+- **Follow** — selecting a preset recalls the same bank and slot on the Artemis (Bank Select + Program Change)
 - **Web MIDI receive** — receive bank dumps and single presets from the Artemis (Chrome/Edge)
 - **Download All** — zip all loaded banks as `.syx` files
 

@@ -201,6 +201,16 @@ Click **Stop Listening** to stop, or **Clear Buffer** to discard buffered messag
 
 ---
 
+### Follow: recall on the Artemis the preset you select
+
+Tick **Follow** in the MIDI bar (OUT side). From then on, selecting a preset in the app makes the Artemis load the preset it holds in the same bank and slot, and show its name.
+
+- On the Artemis, set **PC IN** and **CC IN** to ON in the global menu, and choose its MIDI channel in the menu next to the box (any channel works when the Artemis is on OMNI).
+- The app sends CC 0 (Bank Select) and a Program Change; it does not send the sound. What you hear is the machine's own preset, so this assumes the bank on screen is an up-to-date copy of the Artemis (see [Keeping the library up to date](#keeping-the-library-up-to-date-with-the-artemis)).
+- A bank received from the Artemis recalls its own machine bank, whichever tab it is shown in. Any other bank stands for the bank of its tab.
+- Nothing is written on the machine, but a tweak you have not saved there is replaced by the recalled preset.
+- The box and the channel are remembered.
+
 ## Export
 
 Click **Download All** to export all loaded banks as a `.zip` file containing one `.syx` file per bank, ready to back up or share.
@@ -209,6 +219,7 @@ Click **Download All** to export all loaded banks as a `.zip` file containing on
 
 ## Keyboard / Browser Tips
 
+- **Up / Down arrows** select the previous or next preset of the list, as filtered. With **Follow** ticked the Artemis changes preset at the same time. The arrows are left alone while you type in a field or use a menu.
 - The app is entirely client-side — no data leaves your browser except via MIDI.
 - Multiple `.syx` files can be dropped at once to load several banks in one go.
 - The app works offline once loaded (factory banks require a server connection).
