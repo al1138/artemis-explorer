@@ -272,7 +272,7 @@ table.data tr.active td{color:var(--text)}
     <select class="mf-select" id="midiOutputSelect" onchange="selectOutputPort(this.value)"><option value="">— Select Output —</option></select>
     <button class="mf-btn" id="sendPresetBtn" onclick="sendCurrentPreset()" disabled>Send Preset</button>
     <button class="mf-btn" id="sendBankBtn" onclick="sendCurrentBank()" disabled>Send Bank</button>
-    <label class="mf-check" title="When you select a preset here, the Artemis loads the preset it holds in the same bank and slot (Bank Select + Program Change). Needs PC IN and CC IN set to ON on the Artemis."><input type="checkbox" id="followCheck" onchange="setFollow(this.checked)"> Follow</label>
+    <label class="mf-check" title="When you select a preset here, the Artemis loads the preset it holds in the same bank and slot, and what you edit here is sent to it as MIDI CC. Needs PC IN and CC IN set to ON on the Artemis."><input type="checkbox" id="followCheck" onchange="setFollow(this.checked)"> Follow</label>
     <select class="mf-select mf-channel" id="followChannel" onchange="setFollowChannel(this.value)" title="MIDI channel of the Artemis"></select>
   </div>
   <div class="mf-sep"></div>
@@ -336,11 +336,12 @@ table.data tr.active td{color:var(--text)}
 
   <h3>MIDI Bar</h3>
   <p class="help-note">Requires Chrome or Edge with SysEx access granted. The MIDI bar is the strip fixed to the bottom of the window.</p>
+  <p>The Artemis is chosen by itself for IN and OUT when it is connected (also when plugged in later); pick another port in the menus if you need to.</p>
   <p><strong>IN side</strong> — select your Artemis input port, then click <strong>Listen</strong>. Trigger a preset or bank export from the Artemis front panel; the app loads the data automatically. Click <strong>Stop</strong> to stop listening, or <strong>Clear</strong> to discard buffered data.</p>
   <p><strong>Single preset received</strong> — loads into the currently selected bank slot. An orange ● appears next to the slot if it already had edits; receiving clears it.</p>
   <p><strong>Bank dump received</strong> — all 64 presets load into the identified bank, or the first free bank if unidentified. A bank the library already has a copy of updates that copy.</p>
   <p><strong>OUT side</strong> — select your Artemis output port, then use <strong>Send Preset</strong> or <strong>Send Bank</strong>.</p>
-  <p><strong>Follow</strong> — when ticked, selecting a preset here makes the Artemis load the preset it holds in the same bank and slot, and show its name (Bank Select + Program Change on the channel chosen next to the box). It plays the machine's own preset, so it assumes the bank shown is an up-to-date copy of the Artemis; nothing is written on the machine, but an unsaved tweak there is replaced. On the Artemis, set <strong>PC IN</strong> and <strong>CC IN</strong> to ON in the global menu.</p>
+  <p><strong>Follow</strong> — when ticked, selecting a preset here makes the Artemis load the preset it holds in the same bank and slot, and show its name (Bank Select + Program Change on the channel chosen next to the box). It plays the machine's own preset, so it assumes the bank shown is an up-to-date copy of the Artemis; nothing is written on the machine, but an unsaved tweak there is replaced. With Follow ticked, an edit made here (Edit button, then a slider, switch or menu) is also sent to the Artemis as a MIDI CC, so you hear it at once; press Save on the Artemis to keep it there. The sequencer, the modulation matrix and the delays' BPM Sync have no CC and are not sent. On the Artemis, set <strong>PC IN</strong> and <strong>CC IN</strong> to ON in the global menu.</p>
   <p><strong>Send Preset</strong> — loads the preset into Artemis temp memory for audition. Save from the front panel if you want to keep it.</p>
   <p><strong>Send Bank</strong> — sends all 64 presets. The Artemis prompts you to choose a destination bank slot.</p>
   <p>The coloured dot next to each section label turns green when a port is selected and connected.</p>

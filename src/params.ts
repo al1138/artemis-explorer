@@ -22,7 +22,13 @@ const TWINNED_PARAMS = new Set(['lfo_1_rate', 'lfo_2_rate']);
 /** Settings stored from -1 to 1, whichever effect they belong to. */
 const BIPOLAR_PARAMS = new Set([
   'vco_sub_noise', 'vco_2_tune', 'damping', 'offset', 'pitch', 'pitch_left', 'pitch_right',
-  'grains', 'mod_frequency',
+  'grains',
+]);
+
+/** Settings that are bipolar in some algorithms only (checked on the machine with CCs, and in its exports). */
+const BIPOLAR_PATHS = new Set([
+  'modulations.flanger.feedback', 'modulations.bbd_flanger.feedback', 'modulations.through_zero_flanger.feedback',
+  'modulations.barber_pole_phaser.mod_frequency',
 ]);
 
 function leafOf(path: string): string {
@@ -51,7 +57,7 @@ export function paramKind(path: string, current?: unknown): ParamKind {
 export function paramRange(path: string): [number, number] {
   const leaf = leafOf(path);
   if (BIPOLAR_PARAMS.has(leaf)) return [-1, 1];
-  if (leaf === 'feedback' && path.startsWith('modulations.')) return [-1, 1];
+  if (BIPOLAR_PATHS.has(path)) return [-1, 1];
   if (path === 'level') return [0, 2];
   return [0, 1];
 }

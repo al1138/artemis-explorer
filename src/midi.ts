@@ -1,6 +1,8 @@
 import { decodeSyxMessage, groupDumps } from './dump';
 import { buildSyx, buildBankSyx, splitSyxMessages } from './sysex-builder';
 import { recallMessages } from './program';
+import { artemisPortId } from './ports';
+import type { PortInfo } from './ports';
 import type { ArtemisPreset, BankLetter } from './types';
 
 const BANK_LETTERS: BankLetter[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -99,6 +101,10 @@ export async function initMidi(): Promise<void> {
   }
 }
 
+function connected(ports: Map<string, MIDIInput | MIDIOutput>): PortInfo[] {
+  return [...ports.values()].filter(p => p.state === 'connected');
+}
+
 export function populateMidiPorts(): void {
   if (!midiAccess) return;
 
@@ -117,6 +123,7 @@ export function populateMidiPorts(): void {
     });
     const prevInOpt = inSel.querySelector<HTMLOptionElement>(`option[value="${prevIn}"]`);
     if (prevIn && prevInOpt) inSel.value = prevIn;
+    else inSel.value = artemisPortId(connected(inputs)) ?? ''; // nothing chosen: take the Artemis when it is there
   }
 
   // Output ports
@@ -134,14 +141,19 @@ export function populateMidiPorts(): void {
     });
     const prevOutOpt = outSel.querySelector<HTMLOptionElement>(`option[value="${prevOut}"]`);
     if (prevOut && prevOutOpt) outSel.value = prevOut;
-    else midiOutput = null; // port disappeared
+    else {
+      // Nothing chosen, or the port disappeared: take the Artemis when it is there.
+      const artemis = artemisPortId(connected(outputs));
+      outSel.value = artemis ?? '';
+      midiOutput = artemis ? outputs.get(artemis) ?? null : null;
+    }
   }
 
   const inputs = midiAccess.inputs as unknown as Map<string, MIDIInput>;
   setStatus(
     inputs.size === 0
       ? 'No MIDI devices found. Connect your Artemis via USB and refresh.'
-      : 'Select your Artemis MIDI ports above.'
+      : midiOutput && inSel?.value ? 'Artemis connected: MIDI input and output selected.' : 'Select your Artemis MIDI ports above.'
   );
 
   updateMidiDots(); // after dropdowns are rebuilt so select values are current
@@ -185,6 +197,14 @@ export function recallPreset(bank: BankLetter, slot: number, channel: number): v
   if (isSending) return;
   for (const msg of recallMessages(bank, slot, channel)) midiOutput.send(msg);
   setStatus(`Artemis: preset <span class="count">${bank}${slot + 1}</span> recalled (channel ${channel}).`);
+}
+
+/** Send one Control Change: the Artemis applies it to the sound being played. */
+export function sendControlChange(cc: number, value: number, channel: number): void {
+  if (!midiOutput) { setStatus('Follow: select a MIDI output port first.'); return; }
+  if (isSending) return;
+  midiOutput.send([0xb0 | (channel - 1), cc, value]);
+  setStatus(`Artemis: CC <span class="count">${cc}</span> = <span class="count">${value}</span> (channel ${channel}).`);
 }
 
 export async function sendBank(bankLetter: BankLetter, presets: ArtemisPreset[]): Promise<void> {

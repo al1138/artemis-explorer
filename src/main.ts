@@ -15,14 +15,15 @@ import {
 import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } from './library';
 import { markFromPack } from './pack';
 import { stepSlot } from './navigation';
+import { ccForParam } from './cc';
 import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
 import type { UpdatePlan, SlotRef } from './sync';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
 import {
   initMidi, initMidiCallbacks, toggleListen, startListening, stopListening, clearMidiBuffer,
-  populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, recallPreset, updateMidiDots,
+  populateMidiPorts, isListening, selectOutputPort, sendPreset, sendBank, recallPreset, sendControlChange, updateMidiDots,
 } from './midi';
-import type { ArtemisPreset, BankLetter, BankSource, ViewName, ModSource } from './types';
+import type { ArtemisPreset, BankLetter, BankSource, ViewName, ModSource, PresetBase } from './types';
 // JSZip is loaded from CDN via index.html script tag
 declare const JSZip: any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -522,9 +523,23 @@ function recallActivePreset(): void {
   recallPreset((copy && machineLetter(copy)) ?? activeBank, activePresetIdx, follow.channel);
 }
 
+/** With Follow on, an edit goes to the Artemis as a CC, when one carries that setting. */
+let lastCcSent = '';
+function followEdit(base: PresetBase, path: string): void {
+  if (!follow.on) return;
+  const message = ccForParam(base, path);
+  if (!message) return;
+  const key = `${follow.channel}:${message[0]}:${message[1]}`;
+  if (key === lastCcSent) return; // a slider reports many moves within one CC step
+  lastCcSent = key;
+  selectArtemisOutput();
+  sendControlChange(message[0], message[1], follow.channel);
+}
+
 function selectPreset(i: number): void {
   editMode = false;
   activePresetIdx = i;
+  lastCcSent = '';
   recallActivePreset();
   renderSidebar();
   if (currentView === 'detail') renderDetail();
@@ -902,6 +917,7 @@ function setParam(path: string, raw: string): void {
   const libraryBank = activeBank ? ensureInLibrary(activeBank) : undefined;
 
   applyParamEdit(p.base, path, raw);
+  followEdit(p.base, path);
   if (libraryBank) persist(libraryBank);
   if (!wasInLibrary) renderSidebar(); // the tab now shows a library bank: update its name
 

@@ -175,9 +175,11 @@ Stars and styles are stored beside the presets, never inside them: nothing extra
 
 Click the **MIDI** button in the header to open the MIDI panel. This requires Chrome or Edge with SysEx access granted.
 
+When the Artemis is connected by USB, the app selects it by itself for both the input and the output, including when you plug it in after opening the page. You can still pick another port in the menus.
+
 ### Receive from Artemis
 
-1. Select your Artemis from the **INPUT** dropdown.
+1. Check that your Artemis is selected in the **INPUT** dropdown (it is chosen automatically when connected).
 2. Click **Start Listening**.
 3. On your Artemis, trigger a preset export or bank export from the front panel.
 4. The app shows progress as SysEx messages arrive.
@@ -210,6 +212,12 @@ Tick **Follow** in the MIDI bar (OUT side). From then on, selecting a preset in 
 - A bank received from the Artemis recalls its own machine bank, whichever tab it is shown in. Any other bank stands for the bank of its tab.
 - Nothing is written on the machine, but a tweak you have not saved there is replaced by the recalled preset.
 - The box and the channel are remembered.
+
+**Editing with Follow ticked.** Click **Edit** and change a setting: the app also sends it to the Artemis as a MIDI CC, so you hear the change at once, as if you had moved the control on the panel.
+
+- The edit is kept in the app's library. On the Artemis it only changes the sound being played: press **Save** on the machine to keep it there, otherwise it is gone when another preset is loaded.
+- A CC has 128 steps, so a value set from the app is slightly coarser on the machine than in the app (BPM moves in steps of about 2).
+- Not sent, because the Artemis has no CC for them: the sequencer and arpeggiator, the modulation matrix, and the delays' BPM Sync.
 
 ## Export
 

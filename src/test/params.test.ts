@@ -119,6 +119,17 @@ describe('paramRange', () => {
     ]) expect(paramRange(path)).toEqual([-1, 1]);
   });
 
+  it('keeps feedback and modulation speed bipolar only where the machine does', () => {
+    for (const path of [
+      'modulations.flanger.feedback', 'modulations.bbd_flanger.feedback', 'modulations.through_zero_flanger.feedback',
+      'modulations.barber_pole_phaser.mod_frequency',
+    ]) expect(paramRange(path)).toEqual([-1, 1]);
+    for (const path of [
+      'modulations.chorus.feedback', 'modulations.barber_pole_phaser.feedback', 'modulations.pitch_shifter.feedback',
+      'modulations.phaser.mod_frequency', 'delays.bbd.mod_frequency',
+    ]) expect(paramRange(path)).toEqual([0, 1]);
+  });
+
   it('is 0 to 2 for level', () => {
     expect(paramRange('level')).toEqual([0, 2]);
   });
