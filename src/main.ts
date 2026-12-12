@@ -397,13 +397,20 @@ function renderBankTabs(): void {
       : src ? `<span class="src-badge ${src}">${src === 'factory' ? 'F' : 'U'}</span>`
       : '';
     const title = tabLibraryBank(l)?.name ?? (loaded ? `Factory ${l}` : '');
-    return `<div class="bank-tab ${l === activeBank ? 'active' : ''} ${loaded ? 'loaded' : ''} ${src ?? ''}" title="${escHtml(title)}" onclick="switchBank('${l}')">${l}${badge}</div>`;
+    return `<div class="bank-tab ${l === activeBank ? 'active' : ''} ${loaded ? 'loaded' : ''} ${src ?? ''}" title="${escHtml(title)}" onclick="chooseBank('${l}')">${l}${badge}</div>`;
   }).join('');
 }
 
 // ---------------------------------------------------------------------------
 // Bank / preset switching
 // ---------------------------------------------------------------------------
+/** The user picks a bank: with Follow on, the Artemis goes to it too (first preset, as shown here). */
+function chooseBank(letter: BankLetter): void {
+  switchBank(letter);
+  lastCcSent = '';
+  recallActivePreset(true);
+}
+
 function switchBank(letter: BankLetter): void {
   editMode = false;
   activeBank = letter;
@@ -505,7 +512,7 @@ function selectArtemisOutput(): void {
 function setFollow(on: boolean): void {
   follow.on = on;
   saveFollow();
-  if (on) recallActivePreset();
+  if (on) recallActivePreset(true);
 }
 
 function setFollowChannel(value: string): void {
@@ -516,11 +523,11 @@ function setFollowChannel(value: string): void {
 }
 
 /** The machine bank is the one the tab's bank is the copy of; a bank with no such link stands for its tab. */
-function recallActivePreset(): void {
+function recallActivePreset(selectBank = false): void {
   if (!follow.on || !activeBank || !BANKS[activeBank]?.[activePresetIdx]) return;
   selectArtemisOutput();
   const copy = tabLibraryBank(activeBank);
-  recallPreset((copy && machineLetter(copy)) ?? activeBank, activePresetIdx, follow.channel);
+  recallPreset((copy && machineLetter(copy)) ?? activeBank, activePresetIdx, follow.channel, selectBank);
 }
 
 /** With Follow on, an edit goes to the Artemis as a CC, when one carries that setting. */
@@ -1055,7 +1062,7 @@ function openLibraryBank(id: string): void {
   showLibraryBank(letter, bank);
   clearDirtyBank(letter);
   document.getElementById('libraryOverlay')?.classList.remove('open');
-  switchBank(letter);
+  chooseBank(letter);
 }
 
 function renameLibraryBank(id: string): void {
@@ -1275,7 +1282,7 @@ async function sendCurrentBank(): Promise<void> {
 // ---------------------------------------------------------------------------
 declare global { interface Window { [key: string]: unknown } }
 Object.assign(window, {
-  switchBank, switchView, selectPreset, toggleCompare, filterList,
+  switchBank, chooseBank, switchView, selectPreset, toggleCompare, filterList,
   sortTable, setFilter,
   toggleHelpModal, closeHelpModal,
   toggleListen, clearMidiBuffer,

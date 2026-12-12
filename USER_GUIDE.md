@@ -211,6 +211,8 @@ Tick **Follow** in the MIDI bar (OUT side). From then on, selecting a preset in 
 - The app sends CC 0 (Bank Select) and a Program Change; it does not send the sound. What you hear is the machine's own preset, so this assumes the bank on screen is an up-to-date copy of the Artemis (see [Keeping the library up to date](#keeping-the-library-up-to-date-with-the-artemis)).
 - A bank received from the Artemis recalls its own machine bank, whichever tab it is shown in. Any other bank stands for the bank of its tab.
 - Nothing is written on the machine, but a tweak you have not saved there is replaced by the recalled preset.
+- Clicking a bank tab (or opening a bank from the Library) recalls the first preset of that bank on the Artemis.
+- The bank is sent when it changes, followed by the preset a third of a second later (the Artemis ignores a Program Change that comes right after a Bank Select); within a bank the preset goes at once. If you change bank on the Artemis itself, click the bank's tab here to bring the two back together.
 - The box and the channel are remembered.
 
 **Editing with Follow ticked.** Click **Edit** and change a setting: the app also sends it to the Artemis as a MIDI CC, so you hear the change at once, as if you had moved the control on the panel.

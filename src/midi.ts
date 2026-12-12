@@ -1,6 +1,6 @@
 import { decodeSyxMessage, groupDumps } from './dump';
 import { buildSyx, buildBankSyx, splitSyxMessages } from './sysex-builder';
-import { recallMessages } from './program';
+import { recallMessages, BANK_SETTLE_MS } from './program';
 import { artemisPortId } from './ports';
 import type { PortInfo } from './ports';
 import type { ArtemisPreset, BankLetter } from './types';
@@ -192,10 +192,33 @@ export async function sendPreset(preset: ArtemisPreset): Promise<void> {
 }
 
 /** Make the Artemis load the preset it holds at `bank`/`slot`. Nothing is written on the machine. */
-export function recallPreset(bank: BankLetter, slot: number, channel: number): void {
+let recalledBank = '';
+let pendingProgram: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * The bank is selected when it differs from the last one recalled (or when
+ * `selectBank` asks for it), and the Program Change then waits for the machine
+ * to be ready; within a bank the Program Change goes at once.
+ */
+export function recallPreset(bank: BankLetter, slot: number, channel: number, selectBank = false): void {
   if (!midiOutput) { setStatus('Follow: select a MIDI output port first.'); return; }
   if (isSending) return;
-  for (const msg of recallMessages(bank, slot, channel)) midiOutput.send(msg);
+  const out = midiOutput;
+  const [bankSelect, programChange] = recallMessages(bank, slot, channel) as [number[], number[]];
+  const key = `${out.id}:${channel}:${bank}`;
+  const settling = pendingProgram !== null; // a Bank Select just went out: the machine is not ready yet
+  if (pendingProgram) clearTimeout(pendingProgram);
+  pendingProgram = null;
+  if (selectBank || key !== recalledBank) { out.send(bankSelect); recalledBank = key; }
+  else if (!settling) { out.send(programChange); return void recalled(bank, slot, channel); }
+  pendingProgram = setTimeout(() => {
+    pendingProgram = null;
+    out.send(programChange);
+    recalled(bank, slot, channel);
+  }, BANK_SETTLE_MS);
+}
+
+function recalled(bank: BankLetter, slot: number, channel: number): void {
   setStatus(`Artemis: preset <span class="count">${bank}${slot + 1}</span> recalled (channel ${channel}).`);
 }
 
