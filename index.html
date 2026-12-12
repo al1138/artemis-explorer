@@ -55,6 +55,10 @@ body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;heig
 .mf-btn{font-family:'JetBrains Mono',monospace;font-size:9px;padding:5px 10px;border-radius:3px;cursor:pointer;border:1px solid #555;background:transparent;color:var(--text);text-transform:uppercase;letter-spacing:.5px;transition:all .12s;white-space:nowrap}
 .mf-btn:hover:not(:disabled){border-color:#aaa;color:#fff}
 .mf-btn:disabled{opacity:.2;cursor:not-allowed}
+.browser-warning{display:none;align-items:center;gap:12px;padding:9px 16px;background:#5a3a00;color:#ffe2a8;font-size:13px;line-height:1.4;border-bottom:1px solid #a86e00}
+.browser-warning.open{display:flex}
+.browser-warning span{flex:1}
+.browser-warning button{background:transparent;border:0;color:inherit;font-size:18px;cursor:pointer;line-height:1;padding:0 4px}
 .mf-check{font-family:'JetBrains Mono',monospace;font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text);display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
 .mf-check input{margin:0;accent-color:var(--accent,#6cf)}
 .mf-select.mf-channel{width:auto;min-width:0;flex:0 0 auto}
@@ -70,7 +74,7 @@ body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;heig
 .help-modal h2{font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:var(--text);margin-bottom:24px}
 .help-modal h3{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--text-muted);margin:24px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
 .help-modal p{font-size:13px;color:var(--text-dim);line-height:1.75;margin-bottom:10px}
-.help-modal ul{font-size:13px;color:var(--text-dim);line-height:1.75;margin:0 0 10px 18px}
+.help-modal ul,.help-modal ol{font-size:13px;color:var(--text-dim);line-height:1.75;margin:0 0 10px 18px}
 .help-modal li{margin-bottom:3px}
 .help-modal table{width:100%;border-collapse:collapse;margin-bottom:14px;font-size:12px}
 .help-modal td,.help-modal th{padding:6px 10px;border:1px solid var(--border);color:var(--text-dim);vertical-align:top}
@@ -211,6 +215,7 @@ table.data tr.active td{color:var(--text)}
 </style>
 </head>
 <body>
+<div class="browser-warning" id="browserWarning" role="alert"><span></span><button onclick="this.parentElement.classList.remove('open')" title="Hide this message">×</button></div>
 <div class="header">
   <a class="logo" href="https://dreadbox-fx.com/artemis/" target="_blank" rel="noopener" title="Dreadbox Artemis">
     <svg viewBox="0 0 195 28" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -283,6 +288,35 @@ table.data tr.active td{color:var(--text)}
   <button class="help-close" onclick="closeHelpModal()">Close</button>
   <h2>Artemis Preset Explorer — Guide</h2>
 
+  <h3>Quick Start</h3>
+  <p><strong>1. Use the right browser</strong> — Chrome or Edge on a computer (Brave, Opera and Vivaldi work too). Firefox and Safari cannot talk to the synth over MIDI.</p>
+  <p><strong>2. Connect the Artemis</strong></p>
+  <ol>
+    <li>Plug the Artemis into the computer with a USB cable: presets only travel over USB, not the DIN MIDI sockets.</li>
+    <li>Open the page. The browser asks for permission to use MIDI devices: click <strong>Allow</strong>.</li>
+    <li>In the bar at the bottom, IN and OUT should both show <strong>Artemis (Dreadbox)</strong>. They are picked automatically; if not, choose them in the two menus.</li>
+  </ol>
+  <p class="help-note">If the Artemis is not listed, unplug and replug the USB cable and reload the page.</p>
+  <p><strong>3. Back up your synth (do this first)</strong></p>
+  <ol>
+    <li>Click <strong>Backup Artemis</strong> in the bottom bar.</li>
+    <li>On the Artemis: Menu → <strong>EXPORT</strong> → <strong>BANK A</strong>. The letter A turns green on screen.</li>
+    <li>Repeat for BANK B to BANK H, in any order.</li>
+    <li>After the eighth bank a <code>.zip</code> backup downloads by itself. Keep it somewhere safe.</li>
+  </ol>
+  <p class="help-note">The synth cannot be asked for its presets: every export has to be started from its own menu.</p>
+  <p><strong>4. Browse, rate and sort</strong> — click a bank tab (A–H), then a preset; the Up / Down arrow keys also move through the list. Click the stars to rate a preset, and use the menus next to them to set its style and its origin. Filter the list with the menus under the search box.</p>
+  <p><strong>5. Make the Artemis follow the editor</strong></p>
+  <ol>
+    <li>On the Artemis, in the global menu, set <strong>PC IN</strong> and <strong>CC IN</strong> to ON.</li>
+    <li>In the bottom bar, tick <strong>Follow</strong> and set <strong>CH</strong> to the MIDI channel of your Artemis (any channel works if the Artemis is set to OMNI).</li>
+    <li>Select a preset: the Artemis loads the same bank and slot.</li>
+    <li>Click <strong>Edit</strong> and move a slider: the change is sent to the Artemis at once, so you hear it while you play.</li>
+  </ol>
+  <p class="help-note">An edit made this way only changes the sound currently playing. Press Save on the Artemis to keep it there.</p>
+  <p><strong>6. Send a single sound to the Artemis</strong> — select a preset and click <strong>Send Preset</strong>. It is playable at once, but the Artemis screen does not change; press Save on the synth to store it in a slot. <strong>Send Bank</strong> overwrites all 64 presets of a bank on the synth: make a backup first.</p>
+  <p><strong>Good to know</strong> — your library (banks, stars, styles) is stored in your browser, on your computer. It is not uploaded anywhere and is not shared between browsers or computers; clearing your browser data erases it. Use <strong>Library → Download backup</strong> regularly, and <strong>Restore backup</strong> to load it elsewhere. After changing sounds on the Artemis, export that bank again: the editor updates its copy and keeps your stars and styles.</p>
+
   <h3>Bank Tabs</h3>
   <p>Eight bank tabs (A–H) run across the top. Click any tab to switch to it.</p>
   <table><tr><th>Indicator</th><th>Meaning</th></tr>
@@ -335,7 +369,7 @@ table.data tr.active td{color:var(--text)}
   </ul>
 
   <h3>MIDI Bar</h3>
-  <p class="help-note">Requires Chrome or Edge with SysEx access granted. The MIDI bar is the strip fixed to the bottom of the window.</p>
+  <p class="help-note">Requires Chrome or Edge (or another Chromium browser such as Brave or Opera) with SysEx access granted; Firefox and Safari cannot reach the Artemis, and the page says so in a banner when it opens. The MIDI bar is the strip fixed to the bottom of the window.</p>
   <p>The Artemis is chosen by itself for IN and OUT when it is connected (also when plugged in later); pick another port in the menus if you need to.</p>
   <p><strong>IN side</strong> — select your Artemis input port, then click <strong>Listen</strong>. Trigger a preset or bank export from the Artemis front panel; the app loads the data automatically. Click <strong>Stop</strong> to stop listening, or <strong>Clear</strong> to discard buffered data.</p>
   <p><strong>Single preset received</strong> — loads into the currently selected bank slot. An orange ● appears next to the slot if it already had edits; receiving clears it.</p>

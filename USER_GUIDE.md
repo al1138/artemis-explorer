@@ -4,9 +4,55 @@ A browser-based tool for browsing, comparing, and transferring presets on the [D
 
 ---
 
+## Quick Start
+
+### 1. Use the right browser
+- Use **Chrome** or **Edge** on a computer (Brave, Opera and Vivaldi work too).
+- **Firefox and Safari will not work**: they cannot talk to the synth over MIDI. The page says so in a banner when it opens.
+
+### 2. Connect the Artemis
+1. Plug the Artemis into the computer with a **USB cable** (presets only travel over USB, not the DIN MIDI sockets).
+2. Open the page. The browser asks for permission to use MIDI devices: click **Allow**.
+3. In the bar at the bottom, IN and OUT should both show **Artemis (Dreadbox)**. They are picked automatically; if not, choose them in the two menus.
+
+If the Artemis is not listed, unplug and replug the USB cable and reload the page.
+
+### 3. Back up your synth (do this first)
+1. Click **Backup Artemis** in the bottom bar.
+2. On the Artemis: Menu → **EXPORT** → **BANK A**. The letter A turns green on screen.
+3. Repeat for BANK B to BANK H, in any order.
+4. After the eighth bank a `.zip` backup downloads by itself. Keep it somewhere safe.
+
+The synth cannot be asked for its presets: every export has to be started from its own menu.
+
+### 4. Browse, rate and sort
+- Click a bank tab (A–H), then a preset. The **Up / Down arrow keys** also move through the list.
+- Click the **stars** to rate a preset, and use the menus next to them to set its style (Bass, Lead, Pad…) and its origin (Factory, Personal, Purchased).
+- Filter the list by rating, style or origin with the menus under the search box.
+
+### 5. Make the Artemis follow the editor
+1. On the Artemis, in the global menu, set **PC IN** and **CC IN** to **ON**.
+2. In the bottom bar, tick **Follow** and set **CH** to the MIDI channel of your Artemis (any channel works if the Artemis is set to OMNI).
+3. Select a preset: the Artemis loads the same bank and slot.
+4. Click **Edit** and move a slider: the change is sent to the Artemis at once, so you hear it while you play.
+
+An edit made this way only changes the sound currently playing. Press **Save** on the Artemis to keep it there.
+
+### 6. Send a single sound to the Artemis
+Select a preset and click **Send Preset**. It is playable at once, but the Artemis screen does not change; press **Save** on the synth to store it in a slot.
+
+**Send Bank** overwrites all 64 presets of a bank on the synth. Make a backup first.
+
+### Good to know
+- Your library (banks, stars, styles) is stored **in your browser, on your computer**. It is not uploaded anywhere, and it is not shared between browsers or computers.
+- Clearing your browser data erases it. Use **Library → Download backup** regularly, and **Restore backup** to load it on another computer.
+- After changing sounds on the Artemis, export that bank again: the editor updates its copy and keeps your stars and styles.
+
+---
+
 ## Getting Started
 
-Open the app in Chrome or Edge (Web MIDI is not supported in Firefox or Safari).
+Open the app in Chrome or Edge; other Chromium browsers such as Brave or Opera work too. Firefox and Safari cannot talk to the Artemis: the page then opens with a warning banner, and only browsing presets and loading files work.
 
 The app loads the Dreadbox factory banks automatically on startup. If they are available, bank tabs will show a cyan **F** badge and a green dot.
 
