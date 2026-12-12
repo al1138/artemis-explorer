@@ -16,6 +16,7 @@ import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } f
 import { markFromPack } from './pack';
 import { stepSlot } from './navigation';
 import { ccForParam } from './cc';
+import { browserWarning } from './browser';
 import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
 import type { UpdatePlan, SlotRef } from './sync';
 import { loadBanks, saveBank, removeBank, loadWorkspace, saveWorkspace, requestPersistence } from './library-store';
@@ -1361,6 +1362,16 @@ if (styleFilterEl) {
 renderBankTabs();
 switchBank('A');
 initFollowControls();
+
+// Say at once when this browser cannot reach the Artemis.
+{
+  const warning = browserWarning({ userAgent: navigator.userAgent, hasWebMidi: 'requestMIDIAccess' in navigator });
+  const banner = document.getElementById('browserWarning');
+  if (warning && banner) {
+    banner.querySelector('span')!.textContent = warning;
+    banner.classList.add('open');
+  }
+}
 
 // Up and down arrows walk the preset list, as filtered.
 document.addEventListener('keydown', e => {

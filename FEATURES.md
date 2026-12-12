@@ -28,6 +28,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Send Bank refuses an incomplete bank; non-ASCII preset names are escaped so they can be sent over SysEx
 - Library — banks kept in the browser (IndexedDB) under a name, restored on reload; open in any tab, rename, delete, download; backup and restore as one .zip (`library.json` + one `.syx` per bank)
 - Backup Artemis — guided capture of all eight banks into the library, then automatic .zip download; back-to-back exports are split per bank and interrupted banks are rejected
+- Warning banner when the page opens in a browser that cannot reach the Artemis (Firefox, Safari)
 - Artemis ports selected automatically for MIDI IN and OUT when connected
 - Live edit — with Follow on, an edit is sent to the Artemis as a MIDI CC (CC list of the 1.2.0 manual: knobs, switches, effect algorithms and their five sliders)
 - Up / Down arrow keys walk the preset list, as filtered
