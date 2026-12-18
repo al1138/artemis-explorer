@@ -10,7 +10,8 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Preset sidebar with search, mini bars, mode badges, heuristic classification
 - Detail view (collapsible cards: VCO, VCF, envelopes, LFOs, FX, Seq/Arp, global)
 - Modulation matrix (5 sources, non-zero assignments highlighted)
-- Panel view — the preset on an SVG drawing of the front panel; VCA and effect page buttons as on the machine; drag, arrow keys and button clicks edit in Edit mode
+- Panel view — the preset on an SVG drawing of the front panel, a value readout above each knob and slider; VCA and effect page buttons as on the machine; MENU sub-panel (play mode, legato, glide, drive, level, BPM, instability, amp velocity, delay sync); MOD MATRIX: pick a source, the knobs and sliders set its amounts
+- Always editable (no Edit mode); the browser asks before leaving while edits are not sent or downloaded; Send / Download clear the edited marks
 - Table view (sortable, filterable by play mode)
 - Compare view (right-click 2–3 presets, diffs in orange)
 - Drag-and-drop / file picker `.syx` import
@@ -22,7 +23,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - GitHub issues link in header
 - TypeScript + Vite + Vitest + GitHub Actions CI/CD
 - Regression test: all HTML onclick handlers verified against window exports
-- Preset editing — ✎ Edit / Done toggle in detail view; sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
+- Preset editing — sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
 - MIDI footer bar — persistent bottom strip replacing floating panel; IN/OUT sections with connectivity dots (red/green); buttons disabled until port selected
 - Firmware 1.2.0 compatibility — presets upgraded to `format_schema` 2 on send and download; four new modulation sources and the two new BBD effects shown
 - Effect settings editable (algorithm, mix and per-algorithm settings are written inside their effect block); bipolar sliders for -1..1 parameters; Seq/Arp shown read-only

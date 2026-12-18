@@ -22,7 +22,7 @@ export const MOD_SOURCES: ModSource[] = [
 ];
 
 /** Parameters a modulation source can reach, in the order the machine writes them. */
-const MOD_TARGETS = [
+export const MOD_TARGETS = [
   'lfo_1_rate', 'lfo_1_fade', 'lfo_1_vco_amount', 'lfo_1_vcf_amount',
   'lfo_2_rate', 'lfo_2_xmod', 'lfo_2_morph_amount', 'lfo_2_vco_1_pw_amount',
   'vco_sub_noise', 'vco_mix', 'vco_morph', 'vco_1_tune', 'vco_2_tune', 'vco_detune',
@@ -30,7 +30,8 @@ const MOD_TARGETS = [
   'lpf_cut', 'lpf_cut_eg_amount', 'lpf_reson', 'lpf_ffm', 'hpf_cut', 'hpf_reson', 'spread',
   'vca_eg_a', 'vca_eg_d', 'vca_eg_s', 'vca_eg_r', 'eg_a', 'eg_d', 'eg_s', 'eg_r',
 ];
-const MOD_FX_TARGETS = ['distortions_generic', 'modulations_generic', 'delays_generic', 'reverbs_generic'];
+/** Effect pages a modulation source can reach, each through its five sliders (`param_1`..`param_5`). */
+export const MOD_FX_TARGETS = ['distortions_generic', 'modulations_generic', 'delays_generic', 'reverbs_generic'];
 
 /** Settings the machine exports for the two effects added in 1.2.0 when they are not in use. */
 const BBD_RESONATOR_DEFAULTS = { time: 0.197, offset: 0, feedback: 0.8, spread: 0.5 };
@@ -64,7 +65,8 @@ function twin(obj: Json, legacyKey: string): Json {
   return legacyKey in obj ? insert(obj, `${legacyKey}_v2`, 'before', legacyKey, obj[legacyKey]) : obj;
 }
 
-function emptyModSection(): Json {
+/** A modulation source moving nothing: every amount at zero, as the machine writes it. */
+export function emptyModSection(): Json {
   const section: Json = {};
   for (const k of MOD_TARGETS) section[k] = 0;
   for (const k of MOD_FX_TARGETS) section[k] = { param_1: 0, param_2: 0, param_3: 0, param_4: 0, param_5: 0 };

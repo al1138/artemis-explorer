@@ -1,16 +1,18 @@
 import { effectSliderPaths, paramChoices } from './cc';
 import type { EffectPage } from './cc';
 import { fxAlgorithmKey } from './fx';
+import { hasRouting, isModTarget, modAmount, modPath, parseModPath } from './modmatrix';
 import { paramRange } from './params';
-import type { PresetBase } from './types';
+import type { ArtemisPreset, ModSource, PresetBase } from './types';
 
 /**
  * The front panel of the Artemis, drawn in SVG: the knobs, sliders and
  * buttons where the machine has them, each showing the value the preset
- * stores. As on the machine, the four envelope sliders show one envelope at a
- * time (VCA switches), and sliders 1 to 5 show one effect page at a time.
- * Settings reached only through the machine's menu (play mode, drive...) are
- * not on the panel.
+ * stores on a small screen above it. As on the machine, the four envelope
+ * sliders show one envelope at a time (VCA switches), and sliders 1 to 5 show
+ * one effect page at a time. Below, the MENU sub-panel holds the settings the
+ * machine reaches through its menu, and MOD MATRIX picks a modulation source:
+ * while one is picked, the knobs and sliders show and set its amounts.
  */
 
 export interface PanelState {
@@ -18,25 +20,34 @@ export interface PanelState {
   envelope: 'filter' | 'vca';
   /** The effect page on sliders 1 to 5. */
   fxPage: EffectPage;
+  /** The modulation source whose amounts the knobs and sliders show, or null for the sound itself. */
+  modSource: ModSource | null;
 }
 
-export type ControlKind = 'knob' | 'fader' | 'button';
+export type ControlKind = 'knob' | 'fader' | 'button' | 'cell';
 
 /** What a panel button does to the panel rather than to the sound. */
-export type PanelAction = 'envelope' | `page:${EffectPage}` | 'algorithm';
+export type PanelAction = 'envelope' | `page:${EffectPage}` | 'algorithm' | `mod:${ModSource}`;
 
 export interface PanelControl {
   kind: ControlKind;
   /** The section of the panel. */
-  group: 'lfo1' | 'lfo2' | 'vco' | 'vcf' | 'out' | 'env' | 'fx';
+  group: 'lfo1' | 'lfo2' | 'vco' | 'vcf' | 'out' | 'env' | 'fx' | 'menu' | 'mod';
   /** The panel print. */
   label: string;
+  /** Centre of a knob, fader or button; top left of a cell. */
   x: number;
   y: number;
-  /** The setting it moves (a path into `base`), or null. */
+  /** The setting it moves (a path into `base`, or a modulation amount, see modmatrix.ts), or null. */
   path: string | null;
   action?: PanelAction;
   big?: boolean;
+  /** Width of a cell, or of a wide button. */
+  w?: number;
+  /** Shown, but not moved: a menu setting whose stored type is not established. */
+  readOnly?: boolean;
+  /** Shown dimmed and not moved: what the chosen modulation source cannot reach. */
+  inert?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -52,10 +63,11 @@ export function controlPosition(path: string, value: unknown): number {
   return clamp01((value - lo) / (hi - lo));
 }
 
-/** The value to store for a position along a control, to three decimals as the editor's sliders. */
+/** The value to store for a position along a control: a whole BPM, otherwise three decimals as the editor's sliders. */
 export function valueAtPosition(path: string, position: number): number {
   const [lo, hi] = paramRange(path);
-  return Math.round((lo + clamp01(position) * (hi - lo)) * 1000) / 1000;
+  const value = lo + clamp01(position) * (hi - lo);
+  return path === 'bpm' ? Math.round(value) : Math.round(value * 1000) / 1000;
 }
 
 /** Pixels of pointer travel for a control's whole range; five times more when fine. */
@@ -73,15 +85,22 @@ function valueAt(base: PresetBase, path: string): unknown {
   return v;
 }
 
+/** The value a setting shows on the panel: a base setting, or a modulation amount. */
+function shownValue(preset: ArtemisPreset, path: string): unknown {
+  const mod = parseModPath(path);
+  return mod ? modAmount(preset, mod.source, mod.target) : valueAt(preset.base ?? {}, path);
+}
+
 /**
  * The value a button press gives a choice: the next one (step 1) or the
- * previous one (step -1) in the machine order, wrapping round. An effect
- * algorithm whose settings the preset does not hold is skipped. Null when
- * the setting is not a choice.
+ * previous one (step -1) in the machine order, wrapping round; a switch
+ * flips. An effect algorithm whose settings the preset does not hold is
+ * skipped. Null when the setting is not a choice.
  */
 export function nextChoice(base: PresetBase, path: string, step: 1 | -1): string | boolean | null {
   let choices = paramChoices(path);
-  if (!choices) return null;
+  const current = valueAt(base, path);
+  if (!choices) return typeof current === 'boolean' ? !current : null;
   if (path.endsWith('.typ')) {
     const page = path.slice(0, -'.typ'.length);
     const block = (base as Record<string, unknown>)[page];
@@ -90,13 +109,17 @@ export function nextChoice(base: PresetBase, path: string, step: 1 | -1): string
     choices = choices.filter(t => page === 'distortions' || fxAlgorithmKey(String(t), fx) !== null);
     if (!choices.length) return null;
   }
-  const at = choices.indexOf(valueAt(base, path) as string | boolean);
+  const at = choices.indexOf(current as string | boolean);
   if (at < 0) return choices[0]!;
   return choices[(at + step + choices.length) % choices.length]!;
 }
 
+/** Whether a click steps the setting through its values (rather than a drag moving it). */
+const isStepped = (path: string, value: unknown) => paramChoices(path) !== null || typeof value === 'boolean';
+
 const VALUE_NAMES: Record<string, string> = {
   Vco12: 'VCO 1+2', Vco1: 'VCO 1', Vco2: 'VCO 2', EnvPlus: 'ENV+', EnvMinus: 'ENV-', BpmKey: 'BPM+KEY',
+  _3x2: 'TRI', _2x3: 'DUO', NoOsc: 'NO OSC',
 };
 
 /** "TapeChorus" -> "Tape Chorus", "BBDDelay" -> "BBD Delay". */
@@ -112,6 +135,12 @@ export function formatValue(path: string, value: unknown): string {
     return VALUE_NAMES[value] ?? value.toUpperCase();
   }
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
+  if (parseModPath(path)) {
+    const amount = Math.round(value * 100);
+    return `${amount > 0 ? '+' : ''}${amount}`;
+  }
+  if (path === 'bpm') return String(Math.round(value));
+  if (path === 'vco_1_tune') return String(Math.round(value * 100) / 100);
   if (path === 'level') {
     if (value <= 0) return '-∞ dB';
     const db = 20 * Math.log10(value);
@@ -126,13 +155,23 @@ export function formatValue(path: string, value: unknown): string {
 // ---------------------------------------------------------------------------
 
 const W = 1300;
-const H = 470;
-const KNOB_ROW_1 = 92;
-const KNOB_ROW_2 = 162;
-const BUTTON_ROW = 228;
-const FADER_TOP = 282;
-const FADER_BOTTOM = 412;
-const LABEL_ROW = 442;
+const KNOB_ROW_1 = 112;
+const KNOB_ROW_2 = 206;
+const BUTTON_ROW = 272;
+const FADER_TOP = 352;
+const FADER_BOTTOM = 482;
+const LABEL_ROW = 512;
+/** Bottom of the front panel proper; the MENU and MOD MATRIX strips are below. */
+const MAIN_H = 545;
+const MENU_Y = 566;
+const MOD_Y = 624;
+const H = 680;
+const CELL_X = 120;
+const CELL_W = 104;
+const CELL_STEP = 114;
+const CELL_H = 40;
+const MOD_H = 34;
+const LCD_H = 14;
 
 const FX_PAGES: Array<{ page: EffectPage; label: string }> = [
   { page: 'distortions', label: 'DIST' },
@@ -155,6 +194,33 @@ const FX_LABELS: Record<string, string> = {
 const fxLabel = (path: string | null, i: number) =>
   path ? FX_LABELS[path.slice(path.lastIndexOf('.') + 1)] ?? path.slice(path.lastIndexOf('.') + 1).toUpperCase() : String(i + 1);
 
+/** The settings of the machine's menu, in the order of the MENU sub-panel. */
+const MENU: Array<{ label: string; path: string; readOnly?: boolean }> = [
+  { label: 'PLAY MODE', path: 'play_mode' },
+  { label: 'LEGATO', path: 'legato' },
+  { label: 'GLIDE', path: 'glide' },
+  { label: 'DRIVE', path: 'drive_mode' },
+  { label: 'LEVEL', path: 'level' },
+  { label: 'BPM', path: 'bpm' },
+  { label: 'INSTABILITY', path: 'instability_depth' },
+  { label: 'AMP VEL', path: 'amp_velocity' },
+  { label: 'DELAY SYNC', path: 'delays.bpm_sync' },
+  { label: 'VCO1 TUNE', path: 'vco_1_tune', readOnly: true },
+];
+
+/** The modulation sources, in the order of the machine's MOD MATRIX menu. */
+const MOD_SOURCES_SHOWN: Array<{ source: ModSource; label: string }> = [
+  { source: 'lfo_1', label: 'LFO 1' },
+  { source: 'lfo_2', label: 'LFO 2' },
+  { source: 'vca_eg', label: 'VCA EG' },
+  { source: 'eg', label: 'FILTER EG' },
+  { source: 'velocity', label: 'VELOCITY' },
+  { source: 'mod_wheel', label: 'MODWHEEL' },
+  { source: 'aftertouch', label: 'AFTERTOUCH' },
+  { source: 'key_track', label: 'KEY TRACK' },
+  { source: 'cc_74', label: 'CC74' },
+];
+
 type C = PanelControl;
 const knob = (group: C['group'], label: string, x: number, y: number, path: string, big = false): C =>
   ({ kind: 'knob', group, label, x, y, path, big });
@@ -163,11 +229,23 @@ const fader = (group: C['group'], label: string, x: number, path: string | null)
 const button = (group: C['group'], label: string, x: number, path: string | null, action?: PanelAction, y = BUTTON_ROW): C =>
   ({ kind: 'button', group, label, x, y, path, ...(action ? { action } : {}) });
 
-/** The controls of the panel, the ENV and effect sliders set to what `state` shows. */
-export function panelControls(base: PresetBase, state: PanelState): PanelControl[] {
+/** A control as the chosen source shows it: its amount on the setting, or inert when the source cannot reach it. */
+function asModulation(c: PanelControl, source: ModSource): PanelControl {
+  if (c.action || !c.path || parseModPath(c.path)) return c;
+  if ((c.kind === 'knob' || c.kind === 'fader') && isModTarget(c.path)) return { ...c, path: modPath(source, c.path) };
+  return { ...c, inert: true };
+}
+
+/** The controls of the panel, the ENV sliders, effect sliders and modulation amounts set to what `state` shows. */
+export function panelControls(preset: ArtemisPreset, state: PanelState): PanelControl[] {
+  const base = preset.base ?? {};
   const env = state.envelope === 'vca' ? 'vca_eg_' : 'eg_';
   const fxPaths = effectSliderPaths(base, state.fxPage);
-  return [
+  const fxSlider = (path: string | null, i: number) => {
+    const slider = fader('fx', fxLabel(path, i), FX_X[i]!, path);
+    return state.modSource ? { ...slider, path: modPath(state.modSource, `${state.fxPage}_generic.param_${i + 1}`) } : slider;
+  };
+  const controls: PanelControl[] = [
     knob('lfo1', 'FADE IN', 80, KNOB_ROW_1, 'lfo_1_fade'),
     knob('lfo1', 'RATE', 80, KNOB_ROW_2, 'lfo_1_rate'),
     button('lfo1', '1/2', 50, 'lfo_1_vco_target'),
@@ -183,7 +261,7 @@ export function panelControls(base: PresetBase, state: PanelState): PanelControl
     fader('lfo2', 'PW', 230, 'lfo_2_vco_1_pw_amount'),
 
     knob('vco', 'SUB · NOISE', 318, KNOB_ROW_1, 'vco_sub_noise'),
-    knob('vco', 'WAVE', 430, 130, 'vco_morph', true),
+    knob('vco', 'WAVE', 430, 165, 'vco_morph', true),
     knob('vco', 'VCO1 · VCO2', 542, KNOB_ROW_1, 'vco_mix'),
     button('vco', 'SYNC', 300, 'vco_sync'),
     button('vco', 'ENV', 560, 'vco_fm_eg'),
@@ -193,28 +271,35 @@ export function panelControls(base: PresetBase, state: PanelState): PanelControl
     fader('vco', 'PW', 495, 'vco_pw'),
     fader('vco', 'FM', 560, 'vco_fm'),
 
-    knob('vcf', 'CUT', 680, 112, 'lpf_cut', true),
-    knob('vcf', 'RES', 800, 138, 'lpf_reson'),
-    button('vcf', '12DB', 640, 'lpf_poles', undefined, 176),
-    button('vcf', 'TRK', 720, 'lpf_track', undefined, 176),
+    knob('vcf', 'CUT', 680, 140, 'lpf_cut', true),
+    knob('vcf', 'RES', 800, 180, 'lpf_reson'),
+    button('vcf', '12DB', 640, 'lpf_poles', undefined, 222),
+    button('vcf', 'TRK', 720, 'lpf_track', undefined, 222),
     button('vcf', 'NOISE', 830, 'lpf_ffm_noise_source'),
     fader('vcf', 'CUT', 635, 'hpf_cut'),
     fader('vcf', 'RES', 700, 'hpf_reson'),
     fader('vcf', 'ENV', 770, 'lpf_cut_eg_amount'),
     fader('vcf', 'FFM', 830, 'lpf_ffm'),
 
-    knob('out', 'LEVEL', 915, KNOB_ROW_1, 'level'),
-    knob('out', 'SPREAD', 1010, KNOB_ROW_1, 'spread'),
+    knob('out', 'SPREAD', 962, KNOB_ROW_1, 'spread'),
     button('env', 'VCA', 1035, null, 'envelope'),
     fader('env', 'A', 900, `${env}a`),
     fader('env', 'D', 945, `${env}d`),
     fader('env', 'S', 990, `${env}s`),
     fader('env', 'R', 1035, `${env}r`),
 
-    knob('fx', 'ALGO', 1252, 88, `${state.fxPage}.typ`),
+    { kind: 'knob', group: 'fx', label: 'ALGO', x: 1252, y: 88, path: null, action: 'algorithm' },
     ...FX_PAGES.map(({ page, label }, i) => button('fx', label, FX_X[i]!, null, `page:${page}`)),
-    ...fxPaths.map((path, i) => fader('fx', fxLabel(path, i), FX_X[i]!, path)),
-  ].map(c => (c.kind === 'knob' && c.path?.endsWith('.typ') ? { ...c, path: null, action: 'algorithm' as const } : c));
+    ...fxPaths.map(fxSlider),
+
+    ...MENU.map(({ label, path, readOnly }, i): C => ({
+      kind: 'cell', group: 'menu', label, x: CELL_X + i * CELL_STEP, y: MENU_Y, w: CELL_W, path, ...(readOnly ? { readOnly } : {}),
+    })),
+    ...MOD_SOURCES_SHOWN.map(({ source, label }, i): C => ({
+      kind: 'button', group: 'mod', label, x: CELL_X + i * CELL_STEP, y: MOD_Y, w: CELL_W, path: null, action: `mod:${source}`,
+    })),
+  ];
+  return state.modSource ? controls.map(c => asModulation(c, state.modSource!)) : controls;
 }
 
 // ---------------------------------------------------------------------------
@@ -248,12 +333,24 @@ const LIT_UNLESS: Record<string, string> = { lpf_track: 'Off', lfo_2_sync_mode: 
 const isLit = (path: string, v: unknown) =>
   typeof v === 'boolean' ? v : path in LIT_UNLESS && typeof v === 'string' && v !== LIT_UNLESS[path];
 
-interface DrawContext { base: PresetBase; state: PanelState; editable: boolean }
+interface DrawContext { preset: ArtemisPreset; base: PresetBase; state: PanelState }
 
-function attrs(c: PanelControl, extra: string, ctx: DrawContext): string {
-  const live = c.action ? (c.action !== 'algorithm' || ctx.editable) : ctx.editable;
+/** The data attributes main.ts reads, the ARIA ones (`extra`), and the focus stop. */
+function attrs(c: PanelControl, extra: string, input?: 'step' | 'drag'): string {
+  if (c.inert) return ` data-group="${c.group}" data-inert="true"`;
   return ` data-group="${c.group}"${c.path ? ` data-path="${esc(c.path)}"` : ''}${c.action ? ` data-action="${c.action}"` : ''}` +
-    ` data-kind="${c.kind}"${extra}${live ? ' tabindex="0"' : ''}`;
+    `${input && c.path ? ` data-input="${input}"` : ''} data-kind="${c.kind}"${extra} tabindex="0"`;
+}
+
+/** The small screen above a knob or slider, showing its value. */
+function readout(x: number, top: number, w: number, text: string): string {
+  return `<rect class="pn-lcd" x="${x - w / 2}" y="${top}" width="${w}" height="${LCD_H}" rx="2"/>` +
+    `<text class="pn-lcd-text" x="${x}" y="${top + 10.5}">${esc(text)}</text>`;
+}
+
+function sliderAria(label: string, pos: number, text: string, vertical = false): string {
+  return ` role="slider" aria-label="${esc(label)}"${vertical ? ' aria-orientation="vertical"' : ''}` +
+    ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pos * 100)}" aria-valuetext="${esc(text)}"`;
 }
 
 function drawKnob(c: PanelControl, ctx: DrawContext): string {
@@ -262,24 +359,25 @@ function drawKnob(c: PanelControl, ctx: DrawContext): string {
   const { x, y } = c;
   const label = `<text class="pn-label" x="${x}" y="${y + ring + 16}">${esc(c.label)}</text>`;
   if (c.action === 'algorithm') {
-    const typ = valueAt(ctx.base, `${ctx.state.fxPage}.typ`);
-    return `<g class="pn-ctl pn-knob pn-encoder"${attrs(c, ` role="button" aria-label="Algorithm: ${esc(formatValue('.typ', typ))} (click for the next, Shift-click for the previous)"`, ctx)}>` +
-      `<title>Algorithm: ${esc(formatValue('.typ', typ))}</title>` +
+    const typ = formatValue('.typ', valueAt(ctx.base, `${ctx.state.fxPage}.typ`));
+    return `<g class="pn-ctl pn-knob pn-encoder"${attrs(c, ` role="button" aria-label="Algorithm: ${esc(typ)} (click for the next, Shift-click for the previous)"`)}>` +
+      `<title>Algorithm: ${esc(typ)}</title>` +
       `<circle class="pn-hit" cx="${x}" cy="${y}" r="${ring + 4}"/>` +
       `<circle class="pn-knob-body" cx="${x}" cy="${y}" r="${r + 3}"/>` +
       `<circle class="pn-knob-cap" cx="${x}" cy="${y}" r="${r - 4}"/>${label}</g>`;
   }
   const path = c.path!;
-  const v = valueAt(ctx.base, path);
+  const v = shownValue(ctx.preset, path);
   const pos = controlPosition(path, v);
   const bipolar = paramRange(path)[0] < 0;
   const deg = -SWEEP + pos * 2 * SWEEP;
   const [ix, iy] = polar(x, y, r * 0.66, deg);
   const [ox, oy] = polar(x, y, r * 0.2, deg);
   const text = formatValue(path, v);
-  return `<g class="pn-ctl pn-knob"${attrs(c, ` role="slider" aria-label="${esc(c.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pos * 100)}" aria-valuetext="${esc(text)}"`, ctx)}>` +
+  return `<g class="pn-ctl pn-knob"${attrs(c, sliderAria(c.label, pos, text), 'drag')}>` +
     `<title>${esc(c.label)}: ${esc(text)}</title>` +
     `<circle class="pn-hit" cx="${x}" cy="${y}" r="${ring + 4}"/>` +
+    readout(x, y - ring - 20, 48, text) +
     `<path class="pn-track" d="${arc(x, y, ring, -SWEEP, SWEEP)}"/>` +
     (typeof v === 'number' ? `<path class="pn-amount" d="${arc(x, y, ring, bipolar ? 0 : -SWEEP, deg)}"/>` : '') +
     `<circle class="pn-knob-body" cx="${x}" cy="${y}" r="${r}"/>` +
@@ -297,17 +395,18 @@ function drawFader(c: PanelControl, ctx: DrawContext): string {
   }
   const frame = `<path class="pn-ticks" d="${ticks}"/><rect class="pn-slot" x="${x - 3}" y="${FADER_TOP - 6}" width="6" height="${len + 12}" rx="3"/>`;
   const label = `<text class="pn-label" x="${x}" y="${LABEL_ROW}">${esc(c.label)}</text>`;
-  if (!c.path) return `<g class="pn-fader pn-empty">${frame}${label}</g>`;
+  if (!c.path) return `<g class="pn-fader pn-empty">${readout(x, FADER_TOP - 34, 40, '')}${frame}${label}</g>`;
 
-  const v = valueAt(ctx.base, c.path);
+  const v = shownValue(ctx.preset, c.path);
   const pos = controlPosition(c.path, v);
   const bipolar = paramRange(c.path)[0] < 0;
   const capY = f1(FADER_BOTTOM - pos * len);
   const fromY = bipolar ? FADER_TOP + len / 2 : FADER_BOTTOM;
   const text = formatValue(c.path, v);
-  return `<g class="pn-ctl pn-fader"${attrs(c, ` role="slider" aria-label="${esc(c.label)}" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pos * 100)}" aria-valuetext="${esc(text)}"`, ctx)}>` +
+  return `<g class="pn-ctl pn-fader"${attrs(c, sliderAria(c.label, pos, text, true), 'drag')}>` +
     `<title>${esc(c.label)}: ${esc(text)}</title>` +
-    `<rect class="pn-hit" x="${x - 20}" y="${FADER_TOP - 14}" width="40" height="${len + 28}"/>${frame}` +
+    `<rect class="pn-hit" x="${x - 20}" y="${FADER_TOP - 36}" width="40" height="${len + 50}"/>` +
+    readout(x, FADER_TOP - 34, 40, text) + frame +
     (typeof v === 'number' ? `<line class="pn-amount" x1="${x}" y1="${fromY}" x2="${x}" y2="${capY}"/>` : '') +
     `<rect class="pn-cap" x="${x - 13}" y="${f1(capY - 7)}" width="26" height="14" rx="3"/>` +
     `<line class="pn-cap-line" x1="${x - 9}" y1="${capY}" x2="${x + 9}" y2="${capY}"/>${label}</g>`;
@@ -317,26 +416,56 @@ function drawButton(c: PanelControl, ctx: DrawContext): string {
   const { x, y } = c;
   let lit = false;
   let value = '';
-  let aria: string;
+  let extra: string;
   if (c.action === 'envelope') {
     lit = ctx.state.envelope === 'vca';
-    aria = ` role="button" aria-pressed="${lit}" aria-label="Show the VCA envelope on the ENV sliders"`;
+    extra = ` role="button" aria-pressed="${lit}" aria-label="Show the VCA envelope on the ENV sliders"`;
   } else if (c.action?.startsWith('page:')) {
     lit = c.action === `page:${ctx.state.fxPage}`;
-    aria = ` role="button" aria-pressed="${lit}" aria-label="Show the ${esc(c.label)} page on sliders 1 to 5"`;
+    extra = ` role="button" aria-pressed="${lit}" aria-label="Show the ${esc(c.label)} page on sliders 1 to 5"`;
+  } else if (c.action?.startsWith('mod:')) {
+    const source = c.action.slice(4) as ModSource;
+    lit = ctx.state.modSource === source;
+    extra = ` role="button" aria-pressed="${lit}" aria-label="Show the amounts of ${esc(c.label)} on the knobs and sliders"` +
+      (hasRouting(ctx.preset, source) ? ' data-routed="true"' : '');
   } else {
     const v = valueAt(ctx.base, c.path!);
     lit = isLit(c.path!, v);
     value = typeof v === 'string' ? formatValue(c.path!, v) : '';
-    aria = ` role="button" aria-label="${esc(c.label)}: ${esc(formatValue(c.path!, v))}"`;
+    extra = ` role="button" aria-label="${esc(c.label)}: ${esc(formatValue(c.path!, v))}"`;
+  }
+  const open = `<g class="pn-ctl pn-button${lit ? ' lit' : ''}"${attrs(c, extra, 'step')}>`;
+  if (c.w) { // a wide button of the MOD MATRIX strip
+    const routed = extra.includes('data-routed');
+    return `${open}<title>${esc(c.label)}${routed ? ': moves something in this preset' : ''}</title>` +
+      `<rect class="pn-hit pn-wide" x="${x}" y="${y}" width="${c.w}" height="${MOD_H}" rx="4"/>` +
+      `<circle class="pn-led" cx="${x + 15}" cy="${y + MOD_H / 2}" r="7"/>` +
+      `<text class="pn-label pn-start" x="${x + 29}" y="${y + MOD_H / 2 + 3.5}">${esc(c.label)}</text>` +
+      (routed ? `<circle class="pn-routed" cx="${x + c.w - 10}" cy="${y + MOD_H / 2}" r="3"/>` : '') + '</g>';
   }
   const title = value ? `${c.label}: ${value}` : c.label;
-  return `<g class="pn-ctl pn-button${lit ? ' lit' : ''}"${attrs(c, aria, ctx)}>` +
-    `<title>${esc(title)}</title>` +
+  return `${open}<title>${esc(title)}</title>` +
     `<rect class="pn-hit" x="${x - 22}" y="${y - 14}" width="44" height="${value ? 58 : 46}"/>` +
     `<circle class="pn-led" cx="${x}" cy="${y}" r="10"/>` +
     `<text class="pn-label" x="${x}" y="${y + 26}">${esc(c.label)}</text>` +
     (value ? `<text class="pn-value" x="${x}" y="${y + 38}">${esc(value)}</text>` : '') + '</g>';
+}
+
+function drawCell(c: PanelControl, ctx: DrawContext): string {
+  const path = c.path!;
+  const v = valueAt(ctx.base, path);
+  const text = formatValue(path, v);
+  const w = c.w ?? CELL_W;
+  const body = `<rect class="pn-lcd pn-cell-screen" x="${c.x}" y="${c.y}" width="${w}" height="${CELL_H}" rx="3"/>` +
+    `<text class="pn-cell-label" x="${c.x + 7}" y="${c.y + 12}">${esc(c.label)}</text>` +
+    `<text class="pn-cell-value" x="${c.x + w / 2}" y="${c.y + 32}">${esc(text)}</text>`;
+  if (c.readOnly) return `<g class="pn-cell pn-readonly"${c.inert ? ' data-inert="true"' : ''}><title>${esc(c.label)}: ${esc(text)} (read only)</title>${body}</g>`;
+  const stepped = isStepped(path, v);
+  const extra = stepped
+    ? ` role="button" aria-label="${esc(c.label)}: ${esc(text)}"`
+    : sliderAria(c.label, controlPosition(path, v), text);
+  return `<g class="pn-ctl pn-cell"${attrs(c, extra, stepped ? 'step' : 'drag')}>` +
+    `<title>${esc(c.label)}: ${esc(text)}</title>${body}</g>`;
 }
 
 const SECTIONS: Array<{ title: string; x: number; w: number; dashed?: boolean }> = [
@@ -345,7 +474,7 @@ const SECTIONS: Array<{ title: string; x: number; w: number; dashed?: boolean }>
   { title: 'VCO', x: 270, w: 320 },
   { title: 'VCF', x: 600, w: 260 },
   { title: 'OUT', x: 870, w: 185 },
-  { title: 'FX', x: 1060, w: 225 },
+  { title: '', x: 1060, w: 225 },
 ];
 
 const MODE_NAMES: Record<string, string> = { Poly: 'POLY', Mono: 'MONO', Unison: 'UNISON', _3x2: 'TRI', _2x3: 'DUO' };
@@ -355,9 +484,10 @@ function drawScreen(base: PresetBase, state: PanelState, slot: string, name: str
   const typ = valueAt(base, `${state.fxPage}.typ`);
   const mode = MODE_NAMES[base.play_mode ?? ''] ?? (base.play_mode ?? '');
   const bpm = typeof base.bpm === 'number' ? `${Math.round(base.bpm)} BPM` : '';
+  const source = MOD_SOURCES_SHOWN.find(s => s.source === state.modSource);
   return '<g class="pn-screen">' +
     '<rect x="1072" y="36" width="150" height="112" rx="4"/>' +
-    `<text class="pn-screen-small" x="1080" y="52">PRESET</text>` +
+    `<text class="pn-screen-small${source ? ' pn-screen-mod' : ''}" x="1080" y="52">${source ? `MOD · ${esc(source.label)}` : 'PRESET'}</text>` +
     `<text class="pn-screen-small pn-end" x="1214" y="52">${esc(mode)}</text>` +
     `<text class="pn-screen-big" x="1147" y="88">${esc(slot)}</text>` +
     (name !== slot ? `<text class="pn-screen-name" x="1147" y="106">${esc(name)}</text>` : '') +
@@ -368,25 +498,29 @@ function drawScreen(base: PresetBase, state: PanelState, slot: string, name: str
 
 /**
  * The panel as an SVG document. Controls carry `data-path` (the setting they
- * move) or `data-action` (what they do to the panel), and `data-kind`.
- * When `editable` is false only the buttons that change the panel's view can
- * take the keyboard focus.
+ * move: a path into `base`, or a modulation amount) or `data-action` (what
+ * they do to the panel), `data-input` (moved by a click, `step`, or by a
+ * drag, `drag`) and `data-kind`.
  */
-export function renderPanel(
-  base: PresetBase, state: PanelState, opts: { slot: string; name: string; editable: boolean },
-): string {
-  const ctx: DrawContext = { base, state, editable: opts.editable };
+export function renderPanel(preset: ArtemisPreset, state: PanelState, opts: { slot: string; name: string }): string {
+  const ctx: DrawContext = { preset, base: preset.base ?? {}, state };
+  const bottom = MAIN_H - 18;
   const sections = SECTIONS.map(s =>
-    `<path class="pn-frame${s.dashed ? ' dashed' : ''}" d="M${s.x + 6} ${H - 18}V24h${s.w - 12}V${H - 18}"/>` +
-    `<text class="pn-title" x="${s.x + s.w / 2}" y="${s.title === 'FX' ? 26 : 48}">${s.title === 'FX' ? '' : s.title}</text>`,
+    `<path class="pn-frame${s.dashed ? ' dashed' : ''}" d="M${s.x + 6} ${bottom}V24h${s.w - 12}V${bottom}"/>` +
+    (s.title ? `<text class="pn-title" x="${s.x + s.w / 2}" y="48">${s.title}</text>` : ''),
   ).join('');
   const extras =
-    `<path class="pn-frame dashed" d="M612 ${FADER_TOP - 30}h112V${H - 18}"/><text class="pn-title pn-sub" x="668" y="${FADER_TOP - 38}">HIGH PASS</text>` +
-    `<path class="pn-frame" d="M882 ${BUTTON_ROW - 30}h160"/><text class="pn-title" x="950" y="${BUTTON_ROW + 6}">ENV</text>`;
-  const controls = panelControls(base, state).map(c =>
-    c.kind === 'knob' ? drawKnob(c, ctx) : c.kind === 'fader' ? drawFader(c, ctx) : drawButton(c, ctx),
+    `<path class="pn-frame dashed" d="M612 ${FADER_TOP - 42}h112V${bottom}"/><text class="pn-title pn-sub" x="668" y="${FADER_TOP - 50}">HIGH PASS</text>` +
+    `<path class="pn-frame" d="M882 ${BUTTON_ROW - 30}h160"/><text class="pn-title" x="950" y="${BUTTON_ROW + 6}">ENV</text>` +
+    `<path class="pn-frame" d="M24 ${MAIN_H}H${W - 24}"/>` +
+    `<text class="pn-title pn-sub pn-start" x="30" y="${MENU_Y + 25}">MENU</text>` +
+    `<text class="pn-title pn-sub pn-start" x="30" y="${MOD_Y + 15}">MOD</text>` +
+    `<text class="pn-title pn-sub pn-start" x="30" y="${MOD_Y + 29}">MATRIX</text>`;
+  const controls = panelControls(preset, state).map(c =>
+    c.kind === 'knob' ? drawKnob(c, ctx) : c.kind === 'fader' ? drawFader(c, ctx)
+      : c.kind === 'cell' ? drawCell(c, ctx) : drawButton(c, ctx),
   ).join('');
-  return `<svg class="pn ${opts.editable ? 'editable' : ''}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Artemis panel">` +
+  return `<svg class="pn${state.modSource ? ' mod' : ''}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Artemis panel">` +
     `<rect class="pn-face" x="0" y="0" width="${W}" height="${H}" rx="10"/>${sections}${extras}` +
-    `${drawScreen(base, state, opts.slot, opts.name)}${controls}</svg>`;
+    `${drawScreen(ctx.base, state, opts.slot, opts.name)}${controls}</svg>`;
 }

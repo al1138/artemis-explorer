@@ -3,7 +3,7 @@ import {
   panelControls, controlPosition, valueAtPosition, dragPosition, nextChoice, formatValue, renderPanel,
 } from '../panel';
 import type { PanelState } from '../panel';
-import type { PresetBase } from '../types';
+import type { ArtemisPreset, PresetBase } from '../types';
 
 function base(over: Record<string, unknown> = {}): PresetBase {
   return {
@@ -23,8 +23,12 @@ function base(over: Record<string, unknown> = {}): PresetBase {
   } as unknown as PresetBase;
 }
 
-const STATE: PanelState = { envelope: 'filter', fxPage: 'distortions' };
-const pathsOf = (b: PresetBase, s: PanelState) => panelControls(b, s).map(c => c.path).filter(Boolean);
+function preset(b: PresetBase = base(), mods: Record<string, unknown> = {}): ArtemisPreset {
+  return { name: null, base: b, ...mods } as ArtemisPreset;
+}
+
+const STATE: PanelState = { envelope: 'filter', fxPage: 'distortions', modSource: null };
+const pathsOf = (b: PresetBase, s: PanelState) => panelControls(preset(b), s).map(c => c.path).filter(Boolean);
 
 describe('controlPosition', () => {
   it('places a value along its control, from the lowest to the highest the machine stores', () => {
@@ -45,6 +49,11 @@ describe('valueAtPosition', () => {
     expect(valueAtPosition('vco_2_tune', 0.75)).toBe(0.5);
     expect(valueAtPosition('level', 1)).toBe(2);
     expect(valueAtPosition('lpf_cut', 1 / 3)).toBe(0.333);
+  });
+
+  it('gives a whole BPM', () => {
+    expect(valueAtPosition('bpm', 0.5)).toBe(165);
+    expect(valueAtPosition('bpm', 0.3337)).toBe(120);
   });
 
   it('never leaves the range', () => {
@@ -79,6 +88,7 @@ describe('nextChoice', () => {
   it('flips a switch', () => {
     expect(nextChoice(base(), 'vco_sync', 1)).toBe(false);
     expect(nextChoice(base(), 'lpf_poles', 1)).toBe(true);
+    expect(nextChoice(base({ delays: { typ: 'Stereo', mix: 0, bpm_sync: false } }), 'delays.bpm_sync', 1)).toBe(true);
   });
 
   it('starts from the first value when the stored one is unknown', () => {
@@ -109,11 +119,23 @@ describe('formatValue', () => {
     expect(formatValue('level', 2)).toBe('+6.0 dB');
   });
 
+  it('shows the BPM as a whole number', () => {
+    expect(formatValue('bpm', 119.815)).toBe('120');
+  });
+
+  it('shows a modulation amount from -100 to +100', () => {
+    expect(formatValue('mod:lfo_1:lpf_cut', 0.437)).toBe('+44');
+    expect(formatValue('mod:lfo_1:lpf_cut', -0.5)).toBe('-50');
+    expect(formatValue('mod:lfo_1:lpf_cut', 0)).toBe('0');
+  });
+
   it('shows choices by their panel names', () => {
     expect(formatValue('lfo_1_vco_target', 'Vco12')).toBe('VCO 1+2');
     expect(formatValue('vco_sync', true)).toBe('ON');
     expect(formatValue('delays.typ', 'BBDDelay')).toBe('BBD Delay');
     expect(formatValue('lfo_1_wave', 'EnvPlus')).toBe('ENV+');
+    expect(formatValue('play_mode', '_3x2')).toBe('TRI');
+    expect(formatValue('drive_mode', 'NoOsc')).toBe('NO OSC');
   });
 });
 
@@ -136,7 +158,7 @@ describe('panelControls', () => {
   });
 
   it('shows on sliders 1 to 5 the effect page chosen, labelled by what they set', () => {
-    const faders = panelControls(base(), { ...STATE, fxPage: 'delays' }).filter(c => c.group === 'fx' && c.kind === 'fader');
+    const faders = panelControls(preset(), { ...STATE, fxPage: 'delays' }).filter(c => c.group === 'fx' && c.kind === 'fader');
     expect(faders.map(c => c.path)).toEqual([
       'delays.stereo.left_time', 'delays.stereo.right_time', 'delays.stereo.feedback', 'delays.stereo.damping', 'delays.mix',
     ]);
@@ -144,29 +166,58 @@ describe('panelControls', () => {
   });
 
   it('has buttons for the panel itself: envelope, effect pages, algorithm', () => {
-    const actions = panelControls(base(), STATE).map(c => c.action).filter(Boolean);
+    const actions = panelControls(preset(), STATE).map(c => c.action).filter(Boolean);
     expect(actions).toEqual(expect.arrayContaining([
       'envelope', 'page:distortions', 'page:modulations', 'page:delays', 'page:reverbs', 'algorithm',
+      'mod:lfo_1', 'mod:lfo_2', 'mod:vca_eg', 'mod:eg', 'mod:velocity', 'mod:mod_wheel', 'mod:aftertouch',
+      'mod:key_track', 'mod:cc_74',
     ]));
+  });
+
+  it('puts the menu settings on the MENU sub-panel: choices stepped, amounts dragged', () => {
+    const cells = panelControls(preset(base({ delays: { typ: 'Stereo', mix: 0, bpm_sync: false } })), STATE)
+      .filter(c => c.kind === 'cell');
+    expect(cells.map(c => c.path)).toEqual(expect.arrayContaining([
+      'play_mode', 'legato', 'glide', 'drive_mode', 'level', 'bpm', 'instability_depth', 'amp_velocity', 'delays.bpm_sync',
+    ]));
+    expect(cells.find(c => c.label === 'VCO1 TUNE')?.readOnly).toBe(true); // the type the machine expects is not established
+  });
+
+  it('turns the knobs and sliders into the amounts of the source chosen in MOD MATRIX', () => {
+    const mod: PanelState = { ...STATE, modSource: 'lfo_1', fxPage: 'delays' };
+    const controls = panelControls(preset(), mod);
+    const byLabel = (label: string, group: string) => controls.find(c => c.label === label && c.group === group);
+    expect(byLabel('CUT', 'vcf')?.path).toBe('mod:lfo_1:lpf_cut');
+    expect(byLabel('A', 'env')?.path).toBe('mod:lfo_1:eg_a');
+    expect(controls.filter(c => c.group === 'fx' && c.kind === 'fader').map(c => c.path)).toEqual([1, 2, 3, 4, 5]
+      .map(n => `mod:lfo_1:delays_generic.param_${n}`));
+  });
+
+  it('leaves inert, in the modulation view, what no source reaches', () => {
+    const controls = panelControls(preset(), { ...STATE, modSource: 'velocity' });
+    expect(controls.find(c => c.path === 'vco_sync')?.inert).toBe(true);
+    expect(controls.find(c => c.path === 'play_mode')?.inert).toBe(true);
+    expect(controls.find(c => c.path === 'level')?.inert).toBe(true);
+    expect(controls.find(c => c.path === 'mod:velocity:lpf_cut')?.inert).toBeFalsy();
   });
 });
 
 describe('renderPanel', () => {
-  const opts = { slot: 'A01', name: 'Moonlit <Pad>', editable: true };
+  const opts = { slot: 'A01', name: 'Moonlit <Pad>' };
 
   it('draws an SVG with one control per setting, each telling its position', () => {
-    const svg = renderPanel(base(), STATE, opts);
+    const svg = renderPanel(preset(), STATE, opts);
     expect(svg.startsWith('<svg')).toBe(true);
     expect(svg).toMatch(/data-path="lpf_cut"[^>]*aria-valuenow="50"/);
     expect(svg).toMatch(/data-path="vco_2_tune"[^>]*aria-valuenow="50"/);
   });
 
   it('escapes the preset name', () => {
-    expect(renderPanel(base(), STATE, opts)).toContain('Moonlit &lt;Pad&gt;');
+    expect(renderPanel(preset(), STATE, opts)).toContain('Moonlit &lt;Pad&gt;');
   });
 
   it('lights the switches that are on, the chosen page and VCA when it is shown', () => {
-    const svg = renderPanel(base(), { envelope: 'vca', fxPage: 'reverbs' }, opts);
+    const svg = renderPanel(preset(), { envelope: 'vca', fxPage: 'reverbs', modSource: null }, opts);
     expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-path="vco_sync"/);
     expect(svg).toMatch(/class="pn-ctl pn-button"[^>]*data-path="vco_fm_eg"/);
     expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-action="page:reverbs"/);
@@ -174,24 +225,55 @@ describe('renderPanel', () => {
   });
 
   it('does not repeat the slot on the screen for a preset without a name of its own', () => {
-    const svg = renderPanel(base(), STATE, { ...opts, name: 'A01' });
+    const svg = renderPanel(preset(), STATE, { ...opts, name: 'A01' });
     expect(svg.match(/>A01</g)).toHaveLength(1);
   });
 
   it('shows the algorithm of the chosen page on the screen', () => {
-    expect(renderPanel(base(), { ...STATE, fxPage: 'delays' }, opts)).toContain('Stereo');
+    expect(renderPanel(preset(), { ...STATE, fxPage: 'delays' }, opts)).toContain('Stereo');
   });
 
-  it('lets only the panel buttons take focus when not editing', () => {
-    const svg = renderPanel(base(), STATE, { ...opts, editable: false });
-    expect(svg).not.toMatch(/data-path="lpf_cut"[^>]*tabindex/);
+  it('lets every control take the keyboard focus', () => {
+    const svg = renderPanel(preset(), STATE, opts);
+    expect(svg).toMatch(/data-path="lpf_cut"[^>]*tabindex="0"/);
     expect(svg).toMatch(/data-action="envelope"[^>]*tabindex="0"/);
+  });
+
+  it('shows the value of each knob and slider on a small screen above it', () => {
+    const svg = renderPanel(preset(), STATE, opts);
+    expect(svg).toMatch(/data-path="lpf_cut"[\s\S]*?class="pn-lcd-text"[^>]*>50%</);
+    expect(svg).toMatch(/data-path="vco_2_tune"[\s\S]*?class="pn-lcd-text"[^>]*>0%</);
+  });
+
+  it('says how each control is moved: stepped by a click or dragged', () => {
+    const svg = renderPanel(preset(), STATE, opts);
+    expect(svg).toMatch(/data-path="lpf_track"[^>]*data-input="step"/);
+    expect(svg).toMatch(/data-path="play_mode"[^>]*data-input="step"/);
+    expect(svg).toMatch(/data-path="lpf_cut"[^>]*data-input="drag"/);
+    expect(svg).toMatch(/data-path="bpm"[^>]*data-input="drag"/);
+  });
+
+  it('shows a read-only menu setting without making it a control', () => {
+    const svg = renderPanel(preset(base({ vco_1_tune: 0 })), STATE, opts);
+    expect(svg).toContain('VCO1 TUNE');
+    expect(svg).not.toContain('data-path="vco_1_tune"');
+  });
+
+  it('draws the amounts of the chosen source, lights it, and marks the sources that move something', () => {
+    const p = preset(base(), { lfo_1: { lpf_cut: 0.5 }, velocity: { lpf_cut: 0 }, cc_74: { hpf_cut: -0.2 } });
+    const svg = renderPanel(p, { ...STATE, modSource: 'lfo_1' }, opts);
+    expect(svg).toMatch(/<svg class="pn mod"/);
+    expect(svg).toMatch(/data-path="mod:lfo_1:lpf_cut"[^>]*aria-valuenow="75"/);
+    expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-action="mod:lfo_1"/);
+    expect(svg).toMatch(/data-action="mod:cc_74"[^>]*data-routed="true"/);
+    expect(svg).not.toMatch(/data-action="mod:velocity"[^>]*data-routed/);
+    expect(svg).not.toMatch(/data-path="vco_sync"/); // inert while the matrix is shown
   });
 
   it('draws a slider with nothing to set without making it a control', () => {
     const b = base();
     (b.delays as unknown as Record<string, unknown>)['typ'] = 'BBDPlayground';
-    const svg = renderPanel(b, { ...STATE, fxPage: 'delays' }, opts);
+    const svg = renderPanel(preset(b), { ...STATE, fxPage: 'delays' }, opts);
     expect(svg).toContain('data-path="delays.mix"');
     expect(svg).not.toContain('data-path="delays.stereo');
   });

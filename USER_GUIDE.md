@@ -34,7 +34,7 @@ The synth cannot be asked for its presets: every export has to be started from i
 1. On the Artemis, in the global menu, set **PC IN** and **CC IN** to **ON**.
 2. In the bottom bar, tick **Follow** and set **CH** to the MIDI channel of your Artemis (any channel works if the Artemis is set to OMNI).
 3. Select a preset: the Artemis loads the same bank and slot.
-4. Click **Edit** and move a slider: the change is sent to the Artemis at once, so you hear it while you play.
+4. Move a slider or a knob: the change is sent to the Artemis at once, so you hear it while you play.
 
 An edit made this way only changes the sound currently playing. Press **Save** on the Artemis to keep it there.
 
@@ -125,24 +125,43 @@ Shows all parameters for the selected preset, organized into collapsible cards:
 
 Click a card header to collapse or expand it.
 
-**Modulation Matrix** — below the cards, tabs show the routing for each modulation source: Mod Wheel, Velocity, Aftertouch, CC74, and Key Track. Presets from firmware 1.2.0 also have LFO 1, LFO 2, Amp Env, and Filter Env. A small orange dot on a tab means that source has active (non-zero) routing.
+**Modulation Matrix** — below the cards, tabs show the routing for each modulation source: Mod Wheel, Velocity, Aftertouch, CC74, and Key Track. Presets from firmware 1.2.0 also have LFO 1, LFO 2, Amp Env, and Filter Env. A small orange dot on a tab means that source has active (non-zero) routing. The amounts are changed in the Panel view (**MOD MATRIX**).
+
+**Editing** — every setting can be changed straight away: sliders for amounts, menus for choices, ON/OFF buttons for switches; click the preset name to rename it. See [Edits and leaving the page](#edits-and-leaving-the-page).
 
 ### Panel View
 
-Shows the selected preset on a drawing of the Artemis front panel: each knob, slider and button sits where it is on the machine and shows the value the preset stores. A coloured arc or line marks the amount; red LEDs show the switches that are on. Hover over a control to read its exact value.
+Shows the selected preset on a drawing of the Artemis front panel: each knob, slider and button sits where it is on the machine and shows the value the preset stores. A small screen above each knob and slider shows its value, a coloured arc or line marks the amount, and red LEDs show the switches that are on.
 
 As on the machine:
 
 - **VCA** switches the four ENV sliders between the filter/FM envelope (VCA off) and the amplitude envelope (VCA lit).
 - **DIST**, **MOD**, **DELAY** and **REV** choose which effect sliders 1 to 5 show. Sliders 1 to 4 are the settings of the effect's current algorithm, slider 5 its mix. The screen shows the page and the algorithm.
 
-Click **✎ Edit** to move the controls:
+Moving the controls:
 
 - **Knobs and sliders** — drag up or down. Hold **Shift** for fine moves. You can also click a control and use the arrow keys (Shift: finer; Page Up / Page Down: bigger steps; Home / End: lowest / highest).
 - **Buttons** (1/2, WAV, SYNC, ENV, 12DB, TRK, NOISE) — each click steps to the next value; Shift-click goes back. The current value of a multi-way button is printed under it.
 - **The knob beside the screen** — the next algorithm of the effect shown (Shift-click: the previous one).
 
-Edits behave as in the Detail view: they mark the preset as edited, are saved in the library, and with **Follow** on they are sent to the Artemis as you move the control. Settings reached only through the machine's menu (play mode, drive, glide, legato, BPM, instability, amp velocity) and the sequencer are not on the panel: use the Detail view for them.
+**MENU** — the strip below the panel holds the settings the Artemis keeps in its menu: play mode, legato, glide, drive, preset level, BPM, instability, amp velocity and delay BPM sync. Click a choice to step through it (Shift-click: back); drag a number up or down, or click it and use the arrow keys. VCO1 TUNE is shown but cannot be changed yet (the exact format the machine expects is not established).
+
+**MOD MATRIX** — as on the Artemis, pick a modulation source, then set its amounts with the panel controls:
+
+1. Click a source: LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track or CC74. Its LED lights and the screen shows *MOD · source*.
+2. Every knob and slider now shows how much that source moves it, from −100 to +100, and dragging sets that amount. Double-click a control to set it back to 0. Sliders 1 to 5 follow the effect page chosen with DIST / MOD / DELAY / REV, and the ENV sliders follow VCA.
+3. What the source cannot reach (the buttons, the menu) is dimmed.
+4. Click the source again to return to the sound.
+
+An orange dot on a source marks the ones that already move something in this preset.
+
+Edits behave as in the Detail view: they mark the preset as edited and are saved in the library, and with **Follow** on they are sent to the Artemis as you move the control. Modulation amounts are the exception: the Artemis cannot receive them while you play, so use **Send Preset** to hear them. The sequencer is shown in the Detail view only.
+
+### Edits and leaving the page
+
+There is no edit mode: every setting can be changed in the Detail and Panel views. Each edit is saved in the library, in this browser, as you make it, so it is still there after a reload.
+
+The orange **●** next to a preset (and on its bank tab) means the edit has not yet reached the Artemis or a file. It goes away when you **Send Preset**, **Send Bank**, **Download All**, or download the bank or the library. While any preset has one, the browser asks you to confirm before you close or reload the page. The question is worded by the browser (for example *Leave site? Changes you made may not be saved*): a page cannot show its own question there. Leaving is safe for your library; what you would leave behind is only the sending.
 
 ### Table View
 
@@ -278,7 +297,7 @@ Tick **Follow** in the MIDI bar (OUT side). From then on, selecting a preset in 
 - The bank is sent when it changes, followed by the preset a third of a second later (the Artemis ignores a Program Change that comes right after a Bank Select); within a bank the preset goes at once. If you change bank on the Artemis itself, click the bank's tab here to bring the two back together.
 - The box and the channel are remembered.
 
-**Editing with Follow ticked.** Click **Edit** and change a setting: the app also sends it to the Artemis as a MIDI CC, so you hear the change at once, as if you had moved the control on the panel.
+**Editing with Follow ticked.** Change a setting: the app also sends it to the Artemis as a MIDI CC, so you hear the change at once, as if you had moved the control on the panel.
 
 - The edit is kept in the app's library. On the Artemis it only changes the sound being played: press **Save** on the machine to keep it there, otherwise it is gone when another preset is loaded.
 - A CC has 128 steps, so a value set from the app is slightly coarser on the machine than in the app (BPM moves in steps of about 2).
