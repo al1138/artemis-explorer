@@ -68,6 +68,51 @@ body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;heig
 .mf-status .count{color:var(--green);font-weight:600}
 .credit{font-size:10px;color:var(--text-muted);text-decoration:none;transition:color .15s;border-left:1px solid var(--border);padding-left:14px;margin-left:4px;white-space:nowrap}
 .credit:hover{color:var(--text-dim)}
+/* Panel view: the Artemis front panel in SVG (src/panel.ts) */
+.panel-wrap{margin:4px 0 14px;overflow-x:auto}
+svg.pn{display:block;width:100%;min-width:900px;max-width:1400px;height:auto;user-select:none;-webkit-user-select:none;font-family:'JetBrains Mono',monospace}
+svg.pn.editable{touch-action:none}
+.pn-face{fill:#050505;stroke:#1e1e1e}
+.pn-frame{fill:none;stroke:#3a3a3a;stroke-width:1.5}
+.pn-frame.dashed{stroke-dasharray:6 5}
+.pn-title{fill:#e5e5e5;font-size:17px;font-weight:500;letter-spacing:4px;text-anchor:middle}
+.pn-title.pn-sub{font-size:11px;letter-spacing:2px;fill:#aaa}
+.pn-label{fill:#bdbdbd;font-size:10px;font-weight:500;letter-spacing:1px;text-anchor:middle}
+.pn-value{fill:var(--text-muted);font-size:8px;letter-spacing:.5px;text-anchor:middle}
+.pn-hit{fill:transparent;stroke:none;rx:6}
+.pn-track{fill:none;stroke:#222;stroke-width:3;stroke-linecap:round}
+.pn-amount{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}
+[data-group=lfo1] .pn-amount,[data-group=lfo2] .pn-amount{stroke:var(--c-lfo)}
+[data-group=vcf] .pn-amount{stroke:var(--c-vcf)}
+[data-group=env] .pn-amount{stroke:var(--c-env)}
+[data-group=fx] .pn-amount{stroke:var(--c-fx)}
+[data-group=out] .pn-amount{stroke:var(--c-global)}
+.pn-knob-body{fill:#141414;stroke:#3a3a3a;stroke-width:1.5}
+.pn-knob-cap{fill:#cfcfcf;stroke:#888}
+.pn-encoder .pn-knob-body{fill:#1c1c1c}
+.pn-pointer{stroke:#111;stroke-width:3;stroke-linecap:round}
+.pn-slot{fill:#000;stroke:#2e2e2e}
+.pn-ticks{stroke:#2e2e2e;stroke-width:1;fill:none}
+.pn-cap{fill:#1b1b1b;stroke:#666}
+.pn-cap-line{stroke:#fff;stroke-width:2}
+.pn-empty .pn-slot,.pn-empty .pn-ticks{opacity:.4}
+.pn-empty .pn-label{fill:#444}
+.pn-led{fill:#262626;stroke:#555}
+.pn-button.lit .pn-led{fill:#ff3b30;stroke:#ff9a90;filter:drop-shadow(0 0 4px rgba(255,59,48,.8))}
+.pn-screen rect{fill:#0b0f14;stroke:#2e2e2e}
+.pn-screen text{fill:#e8eef5;text-anchor:middle}
+.pn-screen .pn-screen-small{font-size:7px;letter-spacing:1px;fill:#8a96a3;text-anchor:start}
+.pn-screen .pn-end{text-anchor:end}
+.pn-screen-big{font-size:28px;font-weight:600}
+.pn-screen-name{font-size:9px;letter-spacing:.5px}
+.pn-screen-algo{font-size:9px;fill:var(--c-fx) !important}
+.pn-ctl[data-action],svg.pn.editable .pn-ctl[data-path]{cursor:pointer}
+svg.pn.editable .pn-knob[data-path],svg.pn.editable .pn-fader[data-path]{cursor:ns-resize}
+.pn-ctl:hover .pn-hit{fill:rgba(255,255,255,.035)}
+.pn-ctl:focus{outline:none}
+.pn-ctl:focus-visible .pn-hit{fill:rgba(103,232,249,.07);stroke:var(--cyan);stroke-width:1}
+.panel-note{font-size:12px;color:var(--text-muted);line-height:1.7;max-width:900px}
+.panel-note strong{color:var(--text-dim);font-weight:500}
 .help-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:400;overflow-y:auto;padding:40px 20px}
 .help-overlay.open{display:block}
 .help-modal{max-width:700px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:36px 40px;position:relative}
@@ -243,6 +288,7 @@ table.data tr.active td{color:var(--text)}
   <div class="header-spacer"></div>
   <div class="view-tabs">
     <div class="view-tab active" data-view="detail" onclick="switchView('detail')">Detail</div>
+    <div class="view-tab" data-view="panel" onclick="switchView('panel')">Panel</div>
     <div class="view-tab" data-view="table" onclick="switchView('table')">Table</div>
     <div class="view-tab" data-view="compare" onclick="switchView('compare')">Compare</div>
   </div>
@@ -346,6 +392,15 @@ table.data tr.active td{color:var(--text)}
   <p>Shows all parameters for the selected preset in collapsible cards: VCO, VCF (LP/HP), Envelopes, LFOs, FX (Distortion, Modulation, Delay, Reverb), Seq/Arp, and Global. Click a card header to collapse or expand it.</p>
   <p><strong>Modulation Matrix</strong> — tabs below the cards show per-source routing (Mod Wheel, Velocity, Aftertouch, CC74, Key Track; plus LFO 1, LFO 2, Amp Env, Filter Env on firmware 1.2.0). An orange dot means that source has active routing.</p>
   <p><strong>✎ Edit / Done</strong> — click Edit to enter edit mode. Float parameters become sliders, enums become dropdowns, booleans become toggle buttons, and the preset name becomes a text field. Click Done to return to read-only view. Edits are in-memory only until you send or export.</p>
+
+  <h3>Panel View</h3>
+  <p>The selected preset on a drawing of the Artemis front panel: every knob, slider and button where it is on the machine, showing the stored value. Hover over a control to read its exact value.</p>
+  <ul>
+    <li><strong>VCA</strong> switches the ENV sliders between the filter/FM envelope and the amplitude envelope (VCA lit).</li>
+    <li><strong>DIST</strong>, <strong>MOD</strong>, <strong>DELAY</strong>, <strong>REV</strong> choose the effect on sliders 1 to 5: four settings of its algorithm, then the mix. The screen shows the page and the algorithm.</li>
+    <li>With <strong>✎ Edit</strong> on: drag a knob or slider up or down (Shift: fine), or click it and use the arrow keys. Click a button to step through its values (Shift-click: back). Click the knob beside the screen for the next algorithm.</li>
+  </ul>
+  <p class="help-note">With Follow on, panel edits are sent to the Artemis as you move the controls. Menu settings (play mode, drive, glide, legato, BPM…) and the sequencer are only in the Detail view.</p>
 
   <h3>Table View</h3>
   <p>All 64 presets in a sortable table. Click a column header to sort; click again to reverse. Use the mode filter chips to narrow the list.</p>

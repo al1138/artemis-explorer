@@ -104,7 +104,7 @@ The sidebar on the left lists all 64 presets in the active bank.
 
 ## Views
 
-Switch between views using the **Detail / Table / Compare** tabs in the header.
+Switch between views using the **Detail / Panel / Table / Compare** tabs in the header.
 
 ### Detail View
 
@@ -126,6 +126,23 @@ Shows all parameters for the selected preset, organized into collapsible cards:
 Click a card header to collapse or expand it.
 
 **Modulation Matrix** — below the cards, tabs show the routing for each modulation source: Mod Wheel, Velocity, Aftertouch, CC74, and Key Track. Presets from firmware 1.2.0 also have LFO 1, LFO 2, Amp Env, and Filter Env. A small orange dot on a tab means that source has active (non-zero) routing.
+
+### Panel View
+
+Shows the selected preset on a drawing of the Artemis front panel: each knob, slider and button sits where it is on the machine and shows the value the preset stores. A coloured arc or line marks the amount; red LEDs show the switches that are on. Hover over a control to read its exact value.
+
+As on the machine:
+
+- **VCA** switches the four ENV sliders between the filter/FM envelope (VCA off) and the amplitude envelope (VCA lit).
+- **DIST**, **MOD**, **DELAY** and **REV** choose which effect sliders 1 to 5 show. Sliders 1 to 4 are the settings of the effect's current algorithm, slider 5 its mix. The screen shows the page and the algorithm.
+
+Click **✎ Edit** to move the controls:
+
+- **Knobs and sliders** — drag up or down. Hold **Shift** for fine moves. You can also click a control and use the arrow keys (Shift: finer; Page Up / Page Down: bigger steps; Home / End: lowest / highest).
+- **Buttons** (1/2, WAV, SYNC, ENV, 12DB, TRK, NOISE) — each click steps to the next value; Shift-click goes back. The current value of a multi-way button is printed under it.
+- **The knob beside the screen** — the next algorithm of the effect shown (Shift-click: the previous one).
+
+Edits behave as in the Detail view: they mark the preset as edited, are saved in the library, and with **Follow** on they are sent to the Artemis as you move the control. Settings reached only through the machine's menu (play mode, drive, glide, legato, BPM, instability, amp velocity) and the sequencer are not on the panel: use the Detail view for them.
 
 ### Table View
 

@@ -16,6 +16,8 @@ import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } f
 import { markFromPack } from './pack';
 import { stepSlot } from './navigation';
 import { ccForParam } from './cc';
+import { renderPanel, nextChoice, controlPosition, valueAtPosition, dragPosition } from './panel';
+import type { PanelState } from './panel';
 import { browserWarning } from './browser';
 import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
 import type { UpdatePlan, SlotRef } from './sync';
@@ -44,6 +46,8 @@ let sortDir = 1;
 let filterMode: string | null = null;
 let activeModTab: ModSource = 'mod_wheel';
 let editMode = false;
+/** What the panel view's ENV sliders and sliders 1 to 5 show. */
+let panelState: PanelState = { envelope: 'filter', fxPage: 'distortions' };
 const DIRTY_BANKS = new Set<BankLetter>();
 const DIRTY_PRESETS = new Set<string>(); // keys: "A:3"
 
@@ -551,6 +555,7 @@ function selectPreset(i: number): void {
   recallActivePreset();
   renderSidebar();
   if (currentView === 'detail') renderDetail();
+  else if (currentView === 'panel') renderPanelView();
   else document.querySelectorAll('table.data tr').forEach((tr, idx) => {
     if (idx > 0) tr.classList.toggle('active', idx - 1 === i);
   });
@@ -584,6 +589,7 @@ function renderView(): void {
     return;
   }
   if (currentView === 'detail') renderDetail();
+  else if (currentView === 'panel') renderPanelView();
   else if (currentView === 'table') renderTable();
   else renderCompare();
 }
@@ -591,20 +597,17 @@ function renderView(): void {
 // ---------------------------------------------------------------------------
 // Detail view
 // ---------------------------------------------------------------------------
-function renderDetail(): void {
-  const area = document.getElementById('contentArea');
-  if (!area || !activeBank) return;
-  const p = BANKS[activeBank]?.[activePresetIdx];
-  if (!p) return;
+/** Name, Edit, stars, style and origin of the selected preset: the top of the Detail and Panel views. */
+function presetHeader(p: ArtemisPreset, letter: BankLetter): string {
   const b = p.base ?? {};
-  const name = presetDisplayName(p, activeBank, activePresetIdx);
+  const name = presetDisplayName(p, letter, activePresetIdx);
   const mode = MODES[b.play_mode ?? ''] ?? b.play_mode ?? '';
 
   const editBtn = `<button class="edit-btn${editMode ? ' active' : ''}" onclick="toggleEditMode()">${editMode ? 'Done' : '✎ Edit'}</button>`;
   const titleHtml = editMode
     ? `<input class="detail-name-input" type="text" value="${escHtml(p.name ?? '')}" placeholder="Preset name" oninput="setPresetName(this.value)">`
     : `<div class="detail-title">${escHtml(name)}</div>`;
-  const meta = metaFor(activeBank, activePresetIdx);
+  const meta = metaFor(letter, activePresetIdx);
   const stars = meta?.stars ?? 0;
   const starsHtml = '<div class="stars" title="Rate this preset — click the current rating again to clear it">' +
     [1, 2, 3, 4, 5].map(n => `<span class="star${n <= stars ? ' on' : ''}" onclick="setPresetStars(${n})">★</span>`).join('') +
@@ -613,14 +616,23 @@ function renderDetail(): void {
     `<option value="">Auto · ${escHtml(presetStyle(p, null))}</option>` +
     STYLES.map(s => `<option value="${escHtml(s)}"${meta?.style === s ? ' selected' : ''}>${escHtml(s)}</option>`).join('') +
     '</select>';
-  const bankSource = tabLibraryBank(activeBank) ?? { origin: 'factory' as PresetOrigin };
+  const bankSource = tabLibraryBank(letter) ?? { origin: 'factory' as PresetOrigin };
   const originHtml = `<select class="style-select" title="Origin" onchange="setPresetOrigin(this.value)">` +
     `<option value="">${bankSource.origin ? `Bank · ${escHtml(sourceLabel(bankSource))}` : 'Origin unknown'}</option>` +
     ORIGINS.map(o => `<option value="${o}"${meta?.origin === o ? ' selected' : ''}>${escHtml(meta?.origin === o ? sourceLabel(meta) : ORIGIN_LABELS[o])}</option>`).join('') +
     '</select>';
   const seqKind = sequenceKind(p);
   const seqNote = seqKind ? ` · ${seqKind === 'Arp' ? 'Arpeggio' : 'Sequence'} stored` : '';
-  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}${originHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} ${seqNote} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
+  return `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}${originHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} ${seqNote} · Right-click presets in sidebar to compare</div></div>`;
+}
+
+function renderDetail(): void {
+  const area = document.getElementById('contentArea');
+  if (!area || !activeBank) return;
+  const p = BANKS[activeBank]?.[activePresetIdx];
+  if (!p) return;
+  const b = p.base ?? {};
+  let html = presetHeader(p, activeBank) + '<div class="detail-grid">';
 
   for (const s of SECTIONS) {
     let rows = '';
@@ -722,6 +734,129 @@ function renderModGrid(mod: unknown): string {
   }
   html += '</div>';
   return html;
+}
+
+// ---------------------------------------------------------------------------
+// Panel view: the preset on a drawing of the Artemis front panel
+// ---------------------------------------------------------------------------
+function activePreset(): ArtemisPreset | undefined {
+  return activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
+}
+
+function renderPanelView(): void {
+  const area = document.getElementById('contentArea');
+  const p = activePreset();
+  if (!area || !activeBank || !p) return;
+  const hint = editMode
+    ? 'Drag a knob or slider up or down (hold Shift for fine moves), or focus it and use the arrow keys. Click a button to step through its values.'
+    : 'Click ✎ Edit to move the controls.';
+  area.innerHTML = presetHeader(p, activeBank) +
+    '<div class="panel-wrap" id="panelWrap"></div>' +
+    `<p class="panel-note">${hint} <strong>VCA</strong> switches the ENV sliders between the filter and the VCA envelope; <strong>DIST</strong>, <strong>MOD</strong>, <strong>DELAY</strong> and <strong>REV</strong> choose the effect on sliders 1 to 5, and the knob beside the screen its algorithm (Shift-click: the previous one). Play mode, drive, glide, legato, BPM and the other menu settings are in the Detail view.</p>`;
+  refreshPanel();
+}
+
+/** Redraw the panel alone, keeping the keyboard focus on the control that had it. */
+function refreshPanel(): void {
+  const wrap = document.getElementById('panelWrap');
+  const p = activePreset();
+  if (!wrap || !activeBank || !p) return;
+  const focused = (document.activeElement as HTMLElement | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+  const key = focused ? focused.dataset['path'] ?? focused.dataset['action'] : undefined;
+  wrap.innerHTML = renderPanel(p.base ?? {}, panelState, {
+    slot: `${activeBank}${String(activePresetIdx + 1).padStart(2, '0')}`,
+    name: presetDisplayName(p, activeBank, activePresetIdx),
+    editable: editMode,
+  });
+  if (key) {
+    const again = Array.from(wrap.querySelectorAll<SVGElement>('.pn-ctl'))
+      .find(el => el.dataset['path'] === key || el.dataset['action'] === key);
+    again?.focus();
+  }
+}
+
+function storedValue(path: string): unknown {
+  let v: unknown = activePreset()?.base;
+  for (const k of path.split('.')) v = (v as Record<string, unknown> | undefined)?.[k];
+  return v;
+}
+
+/** The panel buttons that change what the panel shows, and the algorithm knob. */
+function panelAction(action: string, step: 1 | -1): void {
+  if (action === 'envelope') {
+    panelState = { ...panelState, envelope: panelState.envelope === 'vca' ? 'filter' : 'vca' };
+  } else if (action.startsWith('page:')) {
+    panelState = { ...panelState, fxPage: action.slice(5) as PanelState['fxPage'] };
+  } else if (action === 'algorithm') {
+    if (editMode) stepChoice(`${panelState.fxPage}.typ`, step);
+    return;
+  }
+  refreshPanel();
+}
+
+function stepChoice(path: string, step: 1 | -1): void {
+  const base = activePreset()?.base;
+  const next = base ? nextChoice(base, path, step) : null;
+  if (next !== null) setParam(path, String(next));
+}
+
+function movePanelControl(path: string, position: number): void {
+  const value = valueAtPosition(path, position);
+  if (value !== storedValue(path)) setParam(path, String(value));
+}
+
+/** A knob or slider being dragged: where it is, and where the pointer was. */
+let panelDrag: { path: string; position: number; y: number } | null = null;
+
+function initPanelInput(): void {
+  document.addEventListener('pointerdown', e => {
+    const ctl = (e.target as Element | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+    if (!ctl || e.button !== 0) return;
+    const { path, action, kind } = ctl.dataset;
+    if (action) { e.preventDefault(); panelAction(action, e.shiftKey ? -1 : 1); return; }
+    if (!path || !editMode) return;
+    e.preventDefault();
+    ctl.focus();
+    if (kind === 'button') { stepChoice(path, e.shiftKey ? -1 : 1); return; }
+    panelDrag = { path, position: controlPosition(path, storedValue(path)), y: e.clientY };
+    document.getElementById('panelWrap')?.setPointerCapture(e.pointerId); // the wrapper outlives each redraw
+  });
+  document.addEventListener('pointermove', e => {
+    if (!panelDrag) return;
+    // Step from the last position, so pressing or releasing Shift mid-drag does not jump.
+    panelDrag.position = dragPosition(panelDrag.position, e.clientY - panelDrag.y, e.shiftKey);
+    panelDrag.y = e.clientY;
+    movePanelControl(panelDrag.path, panelDrag.position);
+  });
+  const endDrag = () => { panelDrag = null; };
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+
+  document.addEventListener('keydown', e => {
+    const ctl = (e.target as Element | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+    if (!ctl || e.altKey || e.ctrlKey || e.metaKey) return;
+    const { path, action, kind } = ctl.dataset;
+    const press = e.key === 'Enter' || e.key === ' ';
+    if (action) {
+      if (press) { e.preventDefault(); panelAction(action, e.shiftKey ? -1 : 1); }
+      return;
+    }
+    if (!path || !editMode) return;
+    if (kind === 'button') {
+      if (press) { e.preventDefault(); stepChoice(path, e.shiftKey ? -1 : 1); }
+      return;
+    }
+    const small = e.shiftKey ? 0.001 : 0.01;
+    const moves: Record<string, (pos: number) => number> = {
+      ArrowUp: pos => pos + small, ArrowRight: pos => pos + small,
+      ArrowDown: pos => pos - small, ArrowLeft: pos => pos - small,
+      PageUp: pos => pos + 0.1, PageDown: pos => pos - 0.1, Home: () => 0, End: () => 1,
+    };
+    const move = moves[e.key];
+    if (!move) return;
+    e.preventDefault();
+    movePanelControl(path, Math.max(0, Math.min(1, move(controlPosition(path, storedValue(path))))));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -914,7 +1049,7 @@ async function downloadAll(): Promise<void> {
 // ---------------------------------------------------------------------------
 function toggleEditMode(): void {
   editMode = !editMode;
-  renderDetail();
+  renderView();
 }
 
 function setParam(path: string, raw: string): void {
@@ -927,10 +1062,14 @@ function setParam(path: string, raw: string): void {
   applyParamEdit(p.base, path, raw);
   followEdit(p.base, path);
   if (libraryBank) persist(libraryBank);
-  if (!wasInLibrary) renderSidebar(); // the tab now shows a library bank: update its name
 
-  if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
+  const dirtyKey = `${activeBank}:${activePresetIdx}`;
+  const newlyDirty = !DIRTY_PRESETS.has(dirtyKey);
+  if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(dirtyKey); }
   renderBankTabs();
+  // Redraw the list once, not on every slider move: for the preset's dot, and for the
+  // bank name when the tab has just switched to a library bank.
+  if (newlyDirty || !wasInLibrary) renderSidebar();
 
   // Patch subtitle in-place (mode/BPM/Drive may have changed)
   const base = p.base;
@@ -947,7 +1086,8 @@ function setParam(path: string, raw: string): void {
 
   // Redraw the cards when a slider is not what changed: a different effect
   // algorithm has different settings, and a switch must show its new state.
-  if (path.endsWith('.typ') || typeof stored === 'boolean') renderDetail();
+  if (currentView === 'panel') refreshPanel();
+  else if (path.endsWith('.typ') || typeof stored === 'boolean') renderDetail();
 }
 
 function setPresetName(value: string): void {
@@ -1362,6 +1502,7 @@ if (styleFilterEl) {
 renderBankTabs();
 switchBank('A');
 initFollowControls();
+initPanelInput();
 
 // Say at once when this browser cannot reach the Artemis.
 {
@@ -1377,7 +1518,7 @@ initFollowControls();
 document.addEventListener('keydown', e => {
   if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const target = e.target as HTMLElement | null;
-  if (target?.closest('input, select, textarea, [contenteditable="true"]')) return; // typing or choosing in a menu
+  if (target?.closest('input, select, textarea, [contenteditable="true"], .pn-ctl')) return; // typing, choosing in a menu, or on a panel control
   if (document.querySelector('.help-overlay.open')) return;
   const items = Array.from(document.querySelectorAll<HTMLElement>('#presetList .preset-item'));
   const next = stepSlot(items.map(el => Number(el.dataset.slot)), activePresetIdx, e.key === 'ArrowDown' ? 1 : -1);

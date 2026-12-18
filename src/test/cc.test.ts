@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ccForParam } from '../cc';
+import { ccForParam, paramChoices, effectSliderPaths } from '../cc';
 import type { PresetBase } from '../types';
 
 function base(over: Record<string, unknown> = {}): PresetBase {
@@ -128,5 +128,50 @@ describe('ccForParam', () => {
   it('never leaves the 7-bit range', () => {
     expect(ccForParam(base({ lpf_cut: 1.4 }), 'lpf_cut')).toEqual([75, 127]);
     expect(ccForParam(base({ lpf_cut: -0.2 }), 'lpf_cut')).toEqual([75, 0]);
+  });
+});
+
+describe('paramChoices', () => {
+  it('lists the values of a choice in the order the machine steps through them', () => {
+    expect(paramChoices('lfo_1_vco_target')).toEqual(['Vco12', 'Vco1', 'Vco2']);
+    expect(paramChoices('lpf_track')).toEqual(['Off', 'Mid', 'High']);
+    expect(paramChoices('vco_sync')).toEqual([false, true]);
+  });
+
+  it('lists the algorithms of an effect page', () => {
+    expect(paramChoices('delays.typ')).toEqual(['Stereo', 'PingPong', 'BBDDelay', 'BBDPlayground', 'RandomRepeater']);
+    expect(paramChoices('reverbs.typ')?.[0]).toBe('Small');
+  });
+
+  it('has no list for a setting that is not a choice', () => {
+    expect(paramChoices('lpf_cut')).toBeNull();
+    expect(paramChoices('delays.mix')).toBeNull();
+  });
+});
+
+describe('effectSliderPaths', () => {
+  it('gives what sliders 1 to 5 set on a page: four settings of the active algorithm, then the mix', () => {
+    expect(effectSliderPaths(base(), 'modulations')).toEqual([
+      'modulations.chorus.depth', 'modulations.chorus.speed', 'modulations.chorus.feedback',
+      'modulations.chorus.width', 'modulations.mix',
+    ]);
+    expect(effectSliderPaths(base(), 'reverbs')).toEqual([
+      'reverbs.granular.detune', 'reverbs.granular.grain_size', 'reverbs.granular.feedback',
+      'reverbs.granular.grains', 'reverbs.mix',
+    ]);
+  });
+
+  it('gives the distortion settings, kept beside its algorithm', () => {
+    expect(effectSliderPaths(base(), 'distortions')).toEqual([
+      'distortions.decimator_bitcrush', 'distortions.decimator_frequency', 'distortions.gain',
+      'distortions.level', 'distortions.mix',
+    ]);
+  });
+
+  it('leaves empty a slider whose setting the preset does not hold', () => {
+    const b = base();
+    (b.delays as unknown as Record<string, unknown>)['typ'] = 'BBDPlayground'; // no settings block in this preset
+    expect(effectSliderPaths(b, 'delays')).toEqual([null, null, null, null, 'delays.mix']);
+    expect(effectSliderPaths({} as PresetBase, 'delays')).toEqual([null, null, null, null, null]);
   });
 });

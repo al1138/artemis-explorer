@@ -68,14 +68,14 @@ const ROOM = ['pre_delay', 'size', 'feedback', 'damping'];
  * CC list, the CC of its first slider (the fifth slider is always the mix),
  * and what sliders 1 to 4 set, per algorithm, in the order of the manual.
  */
-interface EffectPage {
+interface EffectPageCcs {
   typeCc: number;
   types: string[];
   firstSliderCc: number;
   sliders: Record<string, string[]> | string[];
 }
 
-const EFFECTS: Record<string, EffectPage> = {
+const EFFECTS: Record<string, EffectPageCcs> = {
   distortions: {
     typeCc: 38,
     types: ['Exponential', 'Parabolic', 'SineClip', 'SCurve', 'SoftClip', 'HardClip', 'TriangleClip', 'TriangleFoldback',
@@ -172,4 +172,44 @@ export function ccForParam(base: PresetBase, path: string): [number, number] | n
   if (path === 'bpm') return pair(BPM_CC, scaled(b[path], BPM_RANGE));
   if (path in CONTINUOUS) return pair(CONTINUOUS[path]!, scaled(b[path], paramRange(path)));
   return null;
+}
+
+/** The effect pages, each with five sliders on the panel. */
+export type EffectPage = 'distortions' | 'modulations' | 'delays' | 'reverbs';
+
+/**
+ * The values of a choice, in the order the machine steps through them (the
+ * order of the CC list): a switch, a named choice, or an effect algorithm
+ * (`delays.typ`). Null for a setting that is not a choice.
+ */
+export function paramChoices(path: string): Array<string | boolean> | null {
+  if (path in CHOICES) return CHOICES[path]!.values;
+  const [pageName, second, ...rest] = path.split('.');
+  const page = EFFECTS[pageName!];
+  return page && second === 'typ' && rest.length === 0 ? page.types : null;
+}
+
+/**
+ * What sliders 1 to 5 of an effect page set: the four settings of the active
+ * algorithm (paths into `base`), then the mix. A slider whose setting the
+ * preset does not hold is null.
+ */
+export function effectSliderPaths(base: PresetBase, pageName: EffectPage): Array<string | null> {
+  const page = EFFECTS[pageName]!;
+  const block = (base as Record<string, unknown>)[pageName];
+  if (typeof block !== 'object' || block === null) return [null, null, null, null, null];
+  const fx = block as Record<string, unknown>;
+  const mix = 'mix' in fx ? `${pageName}.mix` : null;
+
+  if (Array.isArray(page.sliders)) {
+    return [...page.sliders.map(k => (k in fx ? `${pageName}.${k}` : null)), mix];
+  }
+  const key = typeof fx['typ'] === 'string' ? fxAlgorithmKey(fx['typ'], fx) : null;
+  const leaves = key ? page.sliders[key] ?? [] : [];
+  const settings = key ? fx[key] as Record<string, unknown> : {};
+  const sliders = [0, 1, 2, 3].map(i => {
+    const leaf = leaves[i];
+    return leaf !== undefined && leaf in settings ? `${pageName}.${key}.${leaf}` : null;
+  });
+  return [...sliders, mix];
 }

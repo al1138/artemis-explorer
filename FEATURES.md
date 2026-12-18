@@ -10,6 +10,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Preset sidebar with search, mini bars, mode badges, heuristic classification
 - Detail view (collapsible cards: VCO, VCF, envelopes, LFOs, FX, Seq/Arp, global)
 - Modulation matrix (5 sources, non-zero assignments highlighted)
+- Panel view — the preset on an SVG drawing of the front panel; VCA and effect page buttons as on the machine; drag, arrow keys and button clicks edit in Edit mode
 - Table view (sortable, filterable by play mode)
 - Compare view (right-click 2–3 presets, diffs in orange)
 - Drag-and-drop / file picker `.syx` import

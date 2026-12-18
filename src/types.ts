@@ -126,7 +126,7 @@ export interface ArtemisPreset {
 
 export type BankLetter = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
 export type BankSource = 'factory' | 'user';
-export type ViewName = 'detail' | 'table' | 'compare';
+export type ViewName = 'detail' | 'panel' | 'table' | 'compare';
 export type ModSource =
   | 'mod_wheel' | 'velocity' | 'aftertouch' | 'cc_74' | 'key_track'
   | 'lfo_1' | 'lfo_2' | 'vca_eg' | 'eg';
