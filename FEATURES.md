@@ -41,6 +41,10 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Style classifier describes the sound only (a stored sequence no longer makes everything "Sequence"); filter-envelope plucks, bass/lead told apart by the register of stored sequence notes; SEQ / ARP shown as a separate marker
 - Stars (1–5) and style per preset, stored beside the presets (never sent to the machine); filters in the sidebar, columns in the table view
 - Sidebar preset names no longer include category suffix (badge already shows it)
+- Panel view by default; both envelopes side by side; each effect with its own five knobs and algorithm bar; sawtooth / square / triangle drawn round WAVE
+- LFO rings — a knob or slider moved by LFO 1 (yellow) or LFO 2 (blue) is ringed in that colour; the LFO titles open their page of the mod matrix; a click elsewhere or Esc leaves it
+- Double-click puts a control centred on 0 back at 0 (LEVEL: 0 dB)
+- Shortcuts — Cmd+S send the preset, Cmd+Z undo (a drag is one step), Cmd+0 back to the last saved state, Cmd+D duplicate into the next free slot (init sound) and send it
 
 ---
 

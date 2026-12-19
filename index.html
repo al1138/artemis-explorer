@@ -12,7 +12,7 @@
   --text:#fff;--text-dim:#999;--text-muted:#555;
   --accent:#fff;--accent-dim:rgba(255,255,255,0.06);
   --green:#4ade80;--cyan:#67e8f9;--purple:#c4b5fd;--pink:#f9a8d4;--orange:#fdba74;--amber:#facc15;
-  --c-vco:#fff;--c-vcf:#f9a8d4;--c-env:#4ade80;--c-lfo:#facc15;
+  --c-vco:#fff;--c-vcf:#f9a8d4;--c-env:#4ade80;--c-lfo:#facc15;--c-lfo1:#facc15;--c-lfo2:#60a5fa;
   --c-fx:#c4b5fd;--c-seq:#67e8f9;--c-mod:#fdba74;--c-global:#999;
   --sidebar-w:260px;--header-h:56px;
 }
@@ -88,7 +88,6 @@ svg.pn{display:block;width:100%;min-width:900px;max-width:1400px;height:auto;use
 [data-group=out] .pn-amount{stroke:var(--c-global)}
 .pn-knob-body{fill:#141414;stroke:#3a3a3a;stroke-width:1.5}
 .pn-knob-cap{fill:#cfcfcf;stroke:#888}
-.pn-encoder .pn-knob-body{fill:#1c1c1c}
 .pn-pointer{stroke:#111;stroke-width:3;stroke-linecap:round}
 .pn-slot{fill:#000;stroke:#2e2e2e}
 .pn-ticks{stroke:#2e2e2e;stroke-width:1;fill:none}
@@ -104,7 +103,6 @@ svg.pn{display:block;width:100%;min-width:900px;max-width:1400px;height:auto;use
 .pn-screen .pn-end{text-anchor:end}
 .pn-screen-big{font-size:28px;font-weight:600}
 .pn-screen-name{font-size:9px;letter-spacing:.5px}
-.pn-screen-algo{font-size:9px;fill:var(--c-fx) !important}
 .pn-ctl[data-action],.pn-ctl[data-input=step]{cursor:pointer}
 .pn-ctl[data-input=drag]{cursor:ns-resize}
 .pn-start{text-anchor:start}
@@ -121,6 +119,26 @@ svg.pn.mod .pn-amount{stroke:var(--c-mod)}
 svg.pn.mod .pn-lcd-text{fill:var(--c-mod)}
 svg.pn.mod [data-group=mod].lit .pn-led{fill:var(--c-mod);stroke:#ffd8b0;filter:drop-shadow(0 0 4px rgba(253,186,116,.8))}
 .pn-screen .pn-screen-mod{fill:var(--c-mod)}
+.pn-ring{fill:none;stroke-width:2}
+.pn-fader .pn-ring{stroke-width:2.5}
+.pn-ring-lfo_1{stroke:var(--c-lfo1)}
+.pn-ring-lfo_2{stroke:var(--c-lfo2)}
+.pn-wave path{fill:none;stroke:#5a5a5a;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.pn-wave.on path{stroke:#fff}
+.pn-title-btn{cursor:pointer}
+.pn-algo-name{fill:var(--c-fx);font-size:10px;letter-spacing:.5px;text-anchor:end}
+.pn-algo-arrow{fill:none;stroke:var(--c-fx);stroke-width:1.5}
+.pn-ctl:hover .pn-wide{stroke:#4a5560}
+.pn-empty .pn-knob-body{opacity:.35}
+.pn-title-btn:hover .pn-title{fill:#fff}
+.pn-title-btn[data-group=lfo1].lit .pn-title{fill:var(--c-lfo1)}
+.pn-title-btn[data-group=lfo2].lit .pn-title{fill:var(--c-lfo2)}
+svg.pn.mod-lfo_1 .pn-amount{stroke:var(--c-lfo1)}
+svg.pn.mod-lfo_1 .pn-lcd-text,svg.pn.mod-lfo_1 .pn-screen .pn-screen-mod{fill:var(--c-lfo1)}
+svg.pn.mod-lfo_2 .pn-amount{stroke:var(--c-lfo2)}
+svg.pn.mod-lfo_2 .pn-lcd-text,svg.pn.mod-lfo_2 .pn-screen .pn-screen-mod{fill:var(--c-lfo2)}
+svg.pn.mod-lfo_1 [data-group=mod].lit .pn-led{fill:var(--c-lfo1);stroke:#fde68a;filter:drop-shadow(0 0 4px rgba(250,204,21,.8))}
+svg.pn.mod-lfo_2 [data-group=mod].lit .pn-led{fill:var(--c-lfo2);stroke:#bfdbfe;filter:drop-shadow(0 0 4px rgba(96,165,250,.8))}
 .pn-ctl:hover .pn-hit{fill:rgba(255,255,255,.035)}
 .pn-ctl:focus{outline:none}
 .pn-ctl:focus-visible .pn-hit{fill:rgba(103,232,249,.07);stroke:var(--cyan);stroke-width:1}
@@ -299,8 +317,8 @@ table.data tr.active td{color:var(--text)}
   <div class="bank-tabs" id="bankTabs"></div>
   <div class="header-spacer"></div>
   <div class="view-tabs">
-    <div class="view-tab active" data-view="detail" onclick="switchView('detail')">Detail</div>
-    <div class="view-tab" data-view="panel" onclick="switchView('panel')">Panel</div>
+    <div class="view-tab" data-view="detail" onclick="switchView('detail')">Detail</div>
+    <div class="view-tab active" data-view="panel" onclick="switchView('panel')">Panel</div>
     <div class="view-tab" data-view="table" onclick="switchView('table')">Table</div>
     <div class="view-tab" data-view="compare" onclick="switchView('compare')">Compare</div>
   </div>
@@ -394,10 +412,10 @@ table.data tr.active td{color:var(--text)}
   <h3>Preset Sidebar</h3>
   <ul>
     <li><strong>Filter box</strong> — type to filter by name or play mode.</li>
-    <li><strong>Left-click</strong> a preset to select it and open its detail view.</li>
+    <li><strong>Left-click</strong> a preset to select it; the app opens on the Panel view.</li>
     <li><strong>Right-click</strong> a preset to add it to the compare selection (up to 3).</li>
     <li>Mini bars show cutoff, resonance, attack, and release at a glance.</li>
-    <li>An orange <strong>●</strong> after a preset name means it has been edited but not yet sent to the Artemis (Send Preset, Send Bank) or downloaded. While any preset has one, the browser asks before you leave the page.</li>
+    <li>An orange <strong>●</strong> after a preset name means it has been edited but not yet sent to the Artemis (Send Preset or Cmd+S, Send Bank) or downloaded. While any preset has one, the browser asks before you leave the page.</li>
   </ul>
 
   <h3>Detail View</h3>
@@ -408,11 +426,13 @@ table.data tr.active td{color:var(--text)}
   <h3>Panel View</h3>
   <p>The selected preset on a drawing of the Artemis front panel: every knob, slider and button where it is on the machine. The small screen above each knob and slider shows its value.</p>
   <ul>
-    <li><strong>Knobs and sliders</strong> — drag up or down (Shift: fine), or click and use the arrow keys. <strong>Buttons</strong> — click to step through their values (Shift-click: back).</li>
-    <li><strong>VCA</strong> switches the ENV sliders between the filter/FM envelope and the amplitude envelope (VCA lit).</li>
-    <li><strong>DIST</strong>, <strong>MOD</strong>, <strong>DELAY</strong>, <strong>REV</strong> choose the effect on sliders 1 to 5: four settings of its algorithm, then the mix. The screen shows the page and the algorithm; click the knob beside it for the next algorithm.</li>
+    <li>Around <strong>WAVE</strong>: sawtooth, square and triangle where they sit on the knob; the nearest is lit.</li>
+    <li><strong>Knobs and sliders</strong> — drag up or down (Shift: fine), or click and use the arrow keys. Double-click one centred on 0 to put it back at 0 (LEVEL: back to 0 dB). <strong>Buttons</strong> — click to step through their values (Shift-click: back).</li>
+    <li><strong>ENV</strong> shows both envelopes side by side: the filter/FM one (FILTER · FM), then the amplitude one (VCA). On the machine they share four sliders, switched with VCA.</li>
+    <li><strong>FX</strong> (below the panel) — each effect has its own five knobs, all shown at once: four settings of its algorithm, then the mix. Click an effect's name bar for its next algorithm (Shift-click: back).</li>
     <li><strong>MENU</strong> (below the panel) — the settings the Artemis keeps in its menu: play mode, legato, glide, drive, preset level, BPM, instability, amp velocity, delay BPM sync. Click a choice to step it; drag a number. VCO1 TUNE is shown but cannot be changed yet.</li>
-    <li><strong>MOD MATRIX</strong> — click a source (LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track, CC74): the knobs and sliders now show and set how much it moves each of them, from −100 to +100; double-click one for 0. What the source cannot reach is dimmed. Click the source again to return to the sound. An orange dot marks the sources that already move something.</li>
+    <li><strong>MOD MATRIX</strong> — click a source (LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track, CC74): the knobs and sliders now show and set how much it moves each of them, from −100 to +100; double-click one for 0. What the source cannot reach is dimmed. The <strong>LFO 1</strong> and <strong>LFO 2</strong> titles at the top of the panel pick their LFO too. Click anywhere else, or press Esc, to return to the sound (the panel buttons keep the matrix open). An orange dot marks the sources that already move something.</li>
+    <li><strong>LFO rings</strong> — a ring around a knob or slider shows that an LFO moves it: yellow for LFO 1, blue for LFO 2. Hover it to read the amounts.</li>
   </ul>
   <p class="help-note">With Follow on, panel edits are sent to the Artemis as you move the controls, except modulation amounts: the Artemis cannot receive those while you play, so use Send Preset to hear them. The sequencer is shown in the Detail view only.</p>
 
@@ -435,6 +455,10 @@ table.data tr.active td{color:var(--text)}
     <li><strong>Mark a purchased pack…</strong> (Library) — choose the <code>.syx</code> file that came with a sound pack you bought and give the pack a name. Its presets are marked Purchased, under that name, wherever they are in your library: a bank that is the pack is marked as a whole, copies in other banks one by one, including presets you have since tweaked. The pack file itself is kept as a library bank.</li>
     <li><strong>Filters</strong> — below the search box, by minimum rating, by style, and by origin or pack name.</li>
     <li><strong>Up / Down arrows</strong> — select the previous or next preset of the list, as filtered. With Follow ticked, the Artemis changes preset too.</li>
+    <li><strong>Cmd+S</strong> (Ctrl+S) — send the selected preset to the Artemis, like Send Preset; its orange ● goes away. Edits are already saved in the library as you make them. Press Save on the Artemis to store the sound in a slot.</li>
+    <li><strong>Cmd+Z</strong> (Ctrl+Z) — undo the latest edit of the preset; again to go further back. A drag is undone in one step.</li>
+    <li><strong>Cmd+0</strong> (Ctrl+0) — return the preset to its last saved state (as loaded, sent or downloaded); Cmd+Z takes this back. The history lasts until the page is reloaded.</li>
+    <li><strong>Cmd+D</strong> (Ctrl+D) — duplicate the preset into the next free slot of its bank (one holding the init sound) and send it to the Artemis; then press Save on the Artemis and choose the slot the status line names. With Follow on, the Artemis is already on it.</li>
   </ul>
 
   <h3>MIDI Bar</h3>

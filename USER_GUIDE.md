@@ -104,7 +104,7 @@ The sidebar on the left lists all 64 presets in the active bank.
 
 ## Views
 
-Switch between views using the **Detail / Panel / Table / Compare** tabs in the header.
+Switch between views using the **Detail / Panel / Table / Compare** tabs in the header. The app opens on the Panel view.
 
 ### Detail View
 
@@ -135,25 +135,29 @@ Shows the selected preset on a drawing of the Artemis front panel: each knob, sl
 
 As on the machine:
 
-- **VCA** switches the four ENV sliders between the filter/FM envelope (VCA off) and the amplitude envelope (VCA lit).
-- **DIST**, **MOD**, **DELAY** and **REV** choose which effect sliders 1 to 5 show. Sliders 1 to 4 are the settings of the effect's current algorithm, slider 5 its mix. The screen shows the page and the algorithm.
+- **ENV** shows both envelopes side by side: the filter/FM envelope (FILTER · FM), then the amplitude envelope (VCA), four sliders each. On the machine they share four sliders, switched with the VCA button.
+- **FX** — below the panel, each of the four effects (DISTORTION, MODULATION, DELAY, REVERB) has its own five knobs, all shown at once: the four settings of its current algorithm, then its mix. A knob the algorithm does not use is dimmed. On the machine they share sliders 1 to 5, switched with DIST / MOD / DELAY / REV.
+
+Around **WAVE**, the three shapes it blends are drawn where they sit on the knob, as the Artemis manual gives them: sawtooth (fully left), square (centre), triangle (fully right). The one nearest the knob is lit.
 
 Moving the controls:
 
-- **Knobs and sliders** — drag up or down. Hold **Shift** for fine moves. You can also click a control and use the arrow keys (Shift: finer; Page Up / Page Down: bigger steps; Home / End: lowest / highest).
+- **Knobs and sliders** — drag up or down. Hold **Shift** for fine moves. **Double-click** a control centred on 0 (VCO2, SUB · NOISE, the bipolar effect settings such as damping or pitch, and every modulation amount) to put it back at 0, and the LEVEL menu value to put it back at 0 dB. You can also click a control and use the arrow keys (Shift: finer; Page Up / Page Down: bigger steps; Home / End: lowest / highest).
 - **Buttons** (1/2, WAV, SYNC, ENV, 12DB, TRK, NOISE) — each click steps to the next value; Shift-click goes back. The current value of a multi-way button is printed under it.
-- **The knob beside the screen** — the next algorithm of the effect shown (Shift-click: the previous one).
+- **An effect's name bar** (its algorithm is shown on the right, in violet) — click for the next algorithm (Shift-click: the previous one).
 
 **MENU** — the strip below the panel holds the settings the Artemis keeps in its menu: play mode, legato, glide, drive, preset level, BPM, instability, amp velocity and delay BPM sync. Click a choice to step through it (Shift-click: back); drag a number up or down, or click it and use the arrow keys. VCO1 TUNE is shown but cannot be changed yet (the exact format the machine expects is not established).
 
 **MOD MATRIX** — as on the Artemis, pick a modulation source, then set its amounts with the panel controls:
 
-1. Click a source: LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track or CC74. Its LED lights and the screen shows *MOD · source*.
-2. Every knob and slider now shows how much that source moves it, from −100 to +100, and dragging sets that amount. Double-click a control to set it back to 0. Sliders 1 to 5 follow the effect page chosen with DIST / MOD / DELAY / REV, and the ENV sliders follow VCA.
+1. Click a source: LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track or CC74. Its LED lights and the screen shows *MOD · source*. For the LFOs, clicking the **LFO 1** or **LFO 2** title at the top of the panel does the same.
+2. Every knob and slider now shows how much that source moves it, from −100 to +100, and dragging sets that amount. Double-click a control to set it back to 0. Each effect and each envelope has its own controls here too.
 3. What the source cannot reach (the buttons, the menu) is dimmed.
-4. Click the source again to return to the sound.
+4. Click anywhere else (a dimmed control, an empty part of the panel, the rest of the page), or press **Esc**, to return to the sound. Clicking the source again does the same. The panel buttons (another source, an effect's algorithm) keep the matrix open.
 
 An orange dot on a source marks the ones that already move something in this preset.
+
+**LFO rings** — a coloured ring around a knob or slider shows that an LFO moves it: **yellow for LFO 1**, **blue for LFO 2** (both rings when both do). Hover the control to read the amounts. The rings show in every mode, and the LFO's amounts take its colour while it is picked in the matrix.
 
 Edits behave as in the Detail view: they mark the preset as edited and are saved in the library, and with **Follow** on they are sent to the Artemis as you move the control. Modulation amounts are the exception: the Artemis cannot receive them while you play, so use **Send Preset** to hear them. The sequencer is shown in the Detail view only.
 
@@ -161,7 +165,7 @@ Edits behave as in the Detail view: they mark the preset as edited and are saved
 
 There is no edit mode: every setting can be changed in the Detail and Panel views. Each edit is saved in the library, in this browser, as you make it, so it is still there after a reload.
 
-The orange **●** next to a preset (and on its bank tab) means the edit has not yet reached the Artemis or a file. It goes away when you **Send Preset**, **Send Bank**, **Download All**, or download the bank or the library. While any preset has one, the browser asks you to confirm before you close or reload the page. The question is worded by the browser (for example *Leave site? Changes you made may not be saved*): a page cannot show its own question there. Leaving is safe for your library; what you would leave behind is only the sending.
+The orange **●** next to a preset (and on its bank tab) means the edit has not yet reached the Artemis or a file. It goes away when you **Send Preset** (or press Cmd+S), **Send Bank**, **Download All**, or download the bank or the library. While any preset has one, the browser asks you to confirm before you close or reload the page. The question is worded by the browser (for example *Leave site? Changes you made may not be saved*): a page cannot show its own question there. Leaving is safe for your library; what you would leave behind is only the sending.
 
 ### Table View
 
@@ -312,6 +316,10 @@ Click **Download All** to export all loaded banks as a `.zip` file containing on
 ## Keyboard / Browser Tips
 
 - **Up / Down arrows** select the previous or next preset of the list, as filtered. With **Follow** ticked the Artemis changes preset at the same time. The arrows are left alone while you type in a field or use a menu.
+- **Cmd+S** (Ctrl+S on Windows and Linux) sends the selected preset to the Artemis, like **Send Preset**, and clears its orange **●**. Your edits are already saved in the library as you make them, so this is the only saving left to do; without an Artemis output port selected, the shortcut just says so. As with Send Preset, press **Save** on the Artemis to store the sound in a slot.
+- **Cmd+Z** (Ctrl+Z) undoes the latest edit of the selected preset; press it again to go further back, as far as the first edit of this session. A drag, or a quick run of arrow keys on one control, is undone in one step. In the name field, Cmd+Z is the field's own undo.
+- **Cmd+0** (Ctrl+0; the 0 key, à on a French keyboard) returns the selected preset to its last saved state: as it was loaded, or as it was last sent to the Artemis or downloaded. Its orange **●** goes away. Cmd+Z takes this back. The history lasts until the page is reloaded.
+- **Cmd+D** (Ctrl+D) duplicates the selected preset, with its stars, style and origin, into the first free slot of its bank after it (then from the start of the bank). A free slot is one that holds the init sound, unnamed and with no modulation: the sound of the unused factory slots (C39 to C64, and banks D to H). The copy is selected and sent to the Artemis's temporary memory; then press **Save** on the Artemis and choose the slot the status line names (with **Follow** on, the Artemis is already on that slot). The Artemis cannot be told by MIDI to write one slot, hence this last step. The free slot is found in the app's copy of the bank: keep it up to date with a backup (Backup Artemis) so that it matches the machine.
 - The app is entirely client-side — no data leaves your browser except via MIDI.
 - Multiple `.syx` files can be dropped at once to load several banks in one go.
 - The app works offline once loaded (factory banks require a server connection).

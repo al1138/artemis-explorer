@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   panelControls, controlPosition, valueAtPosition, dragPosition, nextChoice, formatValue, renderPanel,
+  lfoRings, keepsModSource, defaultValue,
 } from '../panel';
 import type { PanelState } from '../panel';
 import type { ArtemisPreset, PresetBase } from '../types';
@@ -27,7 +28,7 @@ function preset(b: PresetBase = base(), mods: Record<string, unknown> = {}): Art
   return { name: null, base: b, ...mods } as ArtemisPreset;
 }
 
-const STATE: PanelState = { envelope: 'filter', fxPage: 'distortions', modSource: null };
+const STATE: PanelState = { modSource: null };
 const pathsOf = (b: PresetBase, s: PanelState) => panelControls(preset(b), s).map(c => c.path).filter(Boolean);
 
 describe('controlPosition', () => {
@@ -150,25 +151,38 @@ describe('panelControls', () => {
     }
   });
 
-  it('shows on the envelope sliders the envelope chosen with VCA', () => {
-    expect(pathsOf(base(), STATE)).toEqual(expect.arrayContaining(['eg_a', 'eg_d', 'eg_s', 'eg_r']));
-    const vca = pathsOf(base(), { ...STATE, envelope: 'vca' });
-    expect(vca).toEqual(expect.arrayContaining(['vca_eg_a', 'vca_eg_d', 'vca_eg_s', 'vca_eg_r']));
-    expect(vca).not.toContain('eg_a');
+  it('shows both envelopes side by side: the filter one, then the VCA one', () => {
+    const env = panelControls(preset(), STATE).filter(c => c.group === 'env');
+    expect(env.map(c => c.path)).toEqual(['eg_a', 'eg_d', 'eg_s', 'eg_r', 'vca_eg_a', 'vca_eg_d', 'vca_eg_s', 'vca_eg_r']);
+    expect(env.map(c => c.label)).toEqual(['A', 'D', 'S', 'R', 'A', 'D', 'S', 'R']);
+    expect(new Set(env.map(c => c.x)).size).toBe(8);
   });
 
-  it('shows on sliders 1 to 5 the effect page chosen, labelled by what they set', () => {
-    const faders = panelControls(preset(), { ...STATE, fxPage: 'delays' }).filter(c => c.group === 'fx' && c.kind === 'fader');
-    expect(faders.map(c => c.path)).toEqual([
+  it('lets an LFO ring and a source set each envelope on its own', () => {
+    const svg = renderPanel(preset(base(), { lfo_1: { vca_eg_r: 0.5 } }), STATE, { slot: 'A01', name: 'A01' });
+    expect(svg).toMatch(/data-path="vca_eg_r"[\s\S]*?pn-ring-lfo_1/);
+    const mod = pathsOf(base(), { ...STATE, modSource: 'velocity' });
+    expect(mod).toEqual(expect.arrayContaining(['mod:velocity:eg_a', 'mod:velocity:vca_eg_a']));
+  });
+
+  it('gives each effect its own five knobs, all shown at once, labelled by what they set', () => {
+    const knobs = panelControls(preset(), STATE).filter(c => c.group === 'fx' && c.kind === 'knob');
+    expect(knobs).toHaveLength(20);
+    const delay = knobs.filter(c => c.path?.startsWith('delays.'));
+    expect(delay.map(c => c.path)).toEqual([
       'delays.stereo.left_time', 'delays.stereo.right_time', 'delays.stereo.feedback', 'delays.stereo.damping', 'delays.mix',
     ]);
-    expect(faders.map(c => c.label)).toEqual(['TIME L', 'TIME R', 'FDBK', 'DAMP', 'MIX']);
+    expect(delay.map(c => c.label)).toEqual(['TIME L', 'TIME R', 'FDBK', 'DAMP', 'MIX']);
+    expect(knobs.filter(c => c.path?.startsWith('reverbs.')).map(c => c.label)).toEqual(['PRE', 'SIZE', 'FDBK', 'DAMP', 'MIX']);
+    expect(panelControls(preset(), STATE).some(c => c.group === 'fx' && c.kind === 'fader')).toBe(false);
   });
 
-  it('has buttons for the panel itself: envelope, effect pages, algorithm', () => {
+  it('has buttons for the panel itself: the algorithm of each effect, the modulation sources', () => {
     const actions = panelControls(preset(), STATE).map(c => c.action).filter(Boolean);
+    expect(actions).not.toContain('envelope');
+    expect(actions.some(a => a!.startsWith('page:'))).toBe(false);
     expect(actions).toEqual(expect.arrayContaining([
-      'envelope', 'page:distortions', 'page:modulations', 'page:delays', 'page:reverbs', 'algorithm',
+      'algorithm:distortions', 'algorithm:modulations', 'algorithm:delays', 'algorithm:reverbs',
       'mod:lfo_1', 'mod:lfo_2', 'mod:vca_eg', 'mod:eg', 'mod:velocity', 'mod:mod_wheel', 'mod:aftertouch',
       'mod:key_track', 'mod:cc_74',
     ]));
@@ -184,13 +198,14 @@ describe('panelControls', () => {
   });
 
   it('turns the knobs and sliders into the amounts of the source chosen in MOD MATRIX', () => {
-    const mod: PanelState = { ...STATE, modSource: 'lfo_1', fxPage: 'delays' };
+    const mod: PanelState = { ...STATE, modSource: 'lfo_1' };
     const controls = panelControls(preset(), mod);
     const byLabel = (label: string, group: string) => controls.find(c => c.label === label && c.group === group);
     expect(byLabel('CUT', 'vcf')?.path).toBe('mod:lfo_1:lpf_cut');
     expect(byLabel('A', 'env')?.path).toBe('mod:lfo_1:eg_a');
-    expect(controls.filter(c => c.group === 'fx' && c.kind === 'fader').map(c => c.path)).toEqual([1, 2, 3, 4, 5]
+    expect(controls.filter(c => c.path?.includes('delays_generic')).map(c => c.path)).toEqual([1, 2, 3, 4, 5]
       .map(n => `mod:lfo_1:delays_generic.param_${n}`));
+    expect(controls.filter(c => c.group === 'fx' && c.path?.startsWith('mod:'))).toHaveLength(20);
   });
 
   it('leaves inert, in the modulation view, what no source reaches', () => {
@@ -216,12 +231,10 @@ describe('renderPanel', () => {
     expect(renderPanel(preset(), STATE, opts)).toContain('Moonlit &lt;Pad&gt;');
   });
 
-  it('lights the switches that are on, the chosen page and VCA when it is shown', () => {
-    const svg = renderPanel(preset(), { envelope: 'vca', fxPage: 'reverbs', modSource: null }, opts);
+  it('lights the switches that are on', () => {
+    const svg = renderPanel(preset(), STATE, opts);
     expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-path="vco_sync"/);
     expect(svg).toMatch(/class="pn-ctl pn-button"[^>]*data-path="vco_fm_eg"/);
-    expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-action="page:reverbs"/);
-    expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-action="envelope"/);
   });
 
   it('does not repeat the slot on the screen for a preset without a name of its own', () => {
@@ -229,14 +242,17 @@ describe('renderPanel', () => {
     expect(svg.match(/>A01</g)).toHaveLength(1);
   });
 
-  it('shows the algorithm of the chosen page on the screen', () => {
-    expect(renderPanel(preset(), { ...STATE, fxPage: 'delays' }, opts)).toContain('Stereo');
+  it('shows the algorithm of every effect', () => {
+    const svg = renderPanel(preset(), STATE, opts);
+    for (const typ of ['Exponential', 'Chorus', 'Stereo', 'Small']) {
+      expect(svg).toMatch(new RegExp(`data-action="algorithm:[a-z]+"[\\s\\S]*?>${typ}<`));
+    }
   });
 
   it('lets every control take the keyboard focus', () => {
     const svg = renderPanel(preset(), STATE, opts);
     expect(svg).toMatch(/data-path="lpf_cut"[^>]*tabindex="0"/);
-    expect(svg).toMatch(/data-action="envelope"[^>]*tabindex="0"/);
+    expect(svg).toMatch(/data-action="algorithm:delays"[^>]*tabindex="0"/);
   });
 
   it('shows the value of each knob and slider on a small screen above it', () => {
@@ -262,7 +278,7 @@ describe('renderPanel', () => {
   it('draws the amounts of the chosen source, lights it, and marks the sources that move something', () => {
     const p = preset(base(), { lfo_1: { lpf_cut: 0.5 }, velocity: { lpf_cut: 0 }, cc_74: { hpf_cut: -0.2 } });
     const svg = renderPanel(p, { ...STATE, modSource: 'lfo_1' }, opts);
-    expect(svg).toMatch(/<svg class="pn mod"/);
+    expect(svg).toMatch(/<svg class="pn mod mod-lfo_1"/);
     expect(svg).toMatch(/data-path="mod:lfo_1:lpf_cut"[^>]*aria-valuenow="75"/);
     expect(svg).toMatch(/class="pn-ctl pn-button lit"[^>]*data-action="mod:lfo_1"/);
     expect(svg).toMatch(/data-action="mod:cc_74"[^>]*data-routed="true"/);
@@ -270,11 +286,112 @@ describe('renderPanel', () => {
     expect(svg).not.toMatch(/data-path="vco_sync"/); // inert while the matrix is shown
   });
 
-  it('draws a slider with nothing to set without making it a control', () => {
+  it('draws a knob with nothing to set without making it a control', () => {
     const b = base();
     (b.delays as unknown as Record<string, unknown>)['typ'] = 'BBDPlayground';
-    const svg = renderPanel(preset(b), { ...STATE, fxPage: 'delays' }, opts);
+    const svg = renderPanel(preset(b), STATE, opts);
     expect(svg).toContain('data-path="delays.mix"');
     expect(svg).not.toContain('data-path="delays.stereo');
+  });
+});
+
+describe('lfoRings', () => {
+  it('names the LFOs that move a target, LFO 1 first', () => {
+    const p = preset(base(), { lfo_1: { lpf_cut: 0.4 }, lfo_2: { lpf_cut: -0.2, vco_pw: 0.5 } });
+    expect(lfoRings(p, 'lpf_cut')).toEqual(['lfo_1', 'lfo_2']);
+    expect(lfoRings(p, 'vco_pw')).toEqual(['lfo_2']);
+  });
+
+  it('is empty when no LFO moves the target, or only by a trace', () => {
+    const p = preset(base(), { lfo_1: { lpf_cut: 0.0001 }, eg: { lpf_cut: 1 } });
+    expect(lfoRings(p, 'lpf_cut')).toEqual([]);
+    expect(lfoRings(p, 'lpf_reson')).toEqual([]);
+  });
+
+  it('reads the sliders of an effect page', () => {
+    const p = preset(base(), { lfo_2: { delays_generic: { param_1: 0, param_2: 0.3 } } });
+    expect(lfoRings(p, 'delays_generic.param_2')).toEqual(['lfo_2']);
+  });
+});
+
+describe('keepsModSource', () => {
+  it('keeps the source for a modulation amount and for the panel buttons', () => {
+    expect(keepsModSource({ path: 'mod:lfo_1:lpf_cut' })).toBe(true);
+    expect(keepsModSource({ action: 'mod:lfo_2' })).toBe(true);
+    expect(keepsModSource({ action: 'algorithm:delays' })).toBe(true);
+  });
+
+  it('leaves it for anything else: a dimmed control, the rest of the page', () => {
+    expect(keepsModSource({})).toBe(false);
+    expect(keepsModSource(null)).toBe(false);
+    expect(keepsModSource({ path: 'lpf_cut' })).toBe(false);
+  });
+});
+
+describe('LFO titles and rings', () => {
+  it('makes the LFO 1 and LFO 2 titles pick their LFO in the mod matrix', () => {
+    const titles = panelControls(preset(), STATE).filter(c => c.kind === 'title');
+    expect(titles.map(c => [c.label, c.action])).toEqual([['LFO 1', 'mod:lfo_1'], ['LFO 2', 'mod:lfo_2']]);
+    const svg = renderPanel(preset(), { ...STATE, modSource: 'lfo_2' }, { slot: 'A01', name: 'A01' });
+    expect(svg).toMatch(/<g class="pn-ctl pn-title-btn lit"[^>]*data-action="mod:lfo_2"/);
+    expect(svg).toMatch(/<g class="pn-ctl pn-title-btn"[^>]*data-action="mod:lfo_1"/);
+  });
+
+  it('rings a knob or slider in the colour of each LFO that moves it', () => {
+    const p = preset(base(), { lfo_1: { lpf_cut: 0.4, hpf_cut: 0.2 }, lfo_2: { lpf_cut: 0.1 } });
+    const svg = renderPanel(p, STATE, { slot: 'A01', name: 'A01' });
+    expect(svg.match(/class="pn-ring pn-ring-lfo_1"/g)).toHaveLength(2); // CUT knob, HPF CUT slider
+    expect(svg.match(/class="pn-ring pn-ring-lfo_2"/g)).toHaveLength(1);
+  });
+
+  it('rings the effect knob an LFO moves, on its own effect', () => {
+    const p = preset(base(), { lfo_1: { reverbs_generic: { param_2: 0.5 } } });
+    const svg = renderPanel(p, STATE, { slot: 'A01', name: 'A01' });
+    expect(svg.match(/pn-ring-lfo_1/g)).toHaveLength(1);
+    expect(svg).toMatch(/data-path="reverbs\.small\.size"(?:(?!<\/g>)[\s\S])*pn-ring-lfo_1/);
+  });
+
+  it('tags the panel with the LFO whose amounts it shows, for its colour', () => {
+    expect(renderPanel(preset(), { ...STATE, modSource: 'lfo_1' }, { slot: 'A01', name: 'A01' })).toMatch(/<svg class="pn mod mod-lfo_1"/);
+  });
+});
+
+describe('defaultValue', () => {
+  it('is 0 for a setting with 0 in the middle of its control', () => {
+    expect(defaultValue('vco_2_tune')).toBe(0);
+    expect(defaultValue('vco_sub_noise')).toBe(0);
+    expect(defaultValue('mod:lfo_1:lpf_cut')).toBe(0);
+  });
+
+  it('is 0 dB for the preset level', () => {
+    expect(defaultValue('level')).toBe(1);
+  });
+
+  it('is none for a setting that starts from its lowest value', () => {
+    expect(defaultValue('lpf_cut')).toBeNull();
+    expect(defaultValue('bpm')).toBeNull();
+  });
+});
+
+describe('VCO waveforms', () => {
+  const opts = { slot: 'A01', name: 'A01' };
+  const marks = (svg: string) => [...svg.matchAll(/<g class="pn-wave( on)?"><title>([^<]+)<\/title>/g)]
+    .map(m => `${m[2]}${m[1] ? '*' : ''}`);
+
+  it('draws round WAVE the shapes it blends, as the manual orders them: sawtooth, square, triangle', () => {
+    expect(marks(renderPanel(preset(base({ vco_morph: 0 })), STATE, opts))).toEqual(['Sawtooth*', 'Square', 'Triangle']);
+  });
+
+  it('lights the shape the knob is nearest', () => {
+    expect(marks(renderPanel(preset(base({ vco_morph: 0.45 })), STATE, opts))).toEqual(['Sawtooth', 'Square*', 'Triangle']);
+    expect(marks(renderPanel(preset(base({ vco_morph: 0.9 })), STATE, opts))).toEqual(['Sawtooth', 'Square', 'Triangle*']);
+  });
+
+  it('keeps the shapes, unlit, while the knob shows a modulation amount', () => {
+    expect(marks(renderPanel(preset(), { modSource: 'lfo_1' }, opts))).toEqual(['Sawtooth', 'Square', 'Triangle']);
+  });
+
+  it('draws them round WAVE only', () => {
+    expect(renderPanel(preset(), STATE, opts).match(/class="pn-wave/g)).toHaveLength(3);
   });
 });
