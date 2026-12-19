@@ -10,6 +10,8 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Preset sidebar with search, mini bars, mode badges, heuristic classification
 - Detail view (collapsible cards: VCO, VCF, envelopes, LFOs, FX, Seq/Arp, global)
 - Modulation matrix (5 sources, non-zero assignments highlighted)
+- Panel view — the preset on an SVG drawing of the front panel, a value readout above each knob and slider; VCA and effect page buttons as on the machine; MENU sub-panel (play mode, legato, glide, drive, level, BPM, instability, amp velocity, delay sync); MOD MATRIX: pick a source, the knobs and sliders set its amounts
+- Always editable (no Edit mode); the browser asks before leaving while edits are not sent or downloaded; Send / Download clear the edited marks
 - Table view (sortable, filterable by play mode)
 - Compare view (right-click 2–3 presets, diffs in orange)
 - Drag-and-drop / file picker `.syx` import
@@ -21,7 +23,7 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - GitHub issues link in header
 - TypeScript + Vite + Vitest + GitHub Actions CI/CD
 - Regression test: all HTML onclick handlers verified against window exports
-- Preset editing — ✎ Edit / Done toggle in detail view; sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
+- Preset editing — sliders, dropdowns, toggles, name input; per-preset dirty dot (orange ●) in sidebar; bank tab dirty badge
 - MIDI footer bar — persistent bottom strip replacing floating panel; IN/OUT sections with connectivity dots (red/green); buttons disabled until port selected
 - Firmware 1.2.0 compatibility — presets upgraded to `format_schema` 2 on send and download; four new modulation sources and the two new BBD effects shown
 - Effect settings editable (algorithm, mix and per-algorithm settings are written inside their effect block); bipolar sliders for -1..1 parameters; Seq/Arp shown read-only
@@ -39,6 +41,10 @@ Status key: ✅ Done · 🔜 Next · 📋 Planned · 🔭 Long-term
 - Style classifier describes the sound only (a stored sequence no longer makes everything "Sequence"); filter-envelope plucks, bass/lead told apart by the register of stored sequence notes; SEQ / ARP shown as a separate marker
 - Stars (1–5) and style per preset, stored beside the presets (never sent to the machine); filters in the sidebar, columns in the table view
 - Sidebar preset names no longer include category suffix (badge already shows it)
+- Panel view by default; both envelopes side by side; each effect with its own five knobs and algorithm bar; sawtooth / square / triangle drawn round WAVE
+- LFO rings — a knob or slider moved by LFO 1 (yellow) or LFO 2 (blue) is ringed in that colour; the LFO titles open their page of the mod matrix; a click elsewhere or Esc leaves it
+- Double-click puts a control centred on 0 back at 0 (LEVEL: 0 dB)
+- Shortcuts — Cmd+S send the preset, Cmd+Z undo (a drag is one step), Cmd+0 back to the last saved state, Cmd+D duplicate into the next free slot (init sound) and send it
 
 ---
 

@@ -12,7 +12,7 @@
   --text:#fff;--text-dim:#999;--text-muted:#555;
   --accent:#fff;--accent-dim:rgba(255,255,255,0.06);
   --green:#4ade80;--cyan:#67e8f9;--purple:#c4b5fd;--pink:#f9a8d4;--orange:#fdba74;--amber:#facc15;
-  --c-vco:#fff;--c-vcf:#f9a8d4;--c-env:#4ade80;--c-lfo:#facc15;
+  --c-vco:#fff;--c-vcf:#f9a8d4;--c-env:#4ade80;--c-lfo:#facc15;--c-lfo1:#facc15;--c-lfo2:#60a5fa;
   --c-fx:#c4b5fd;--c-seq:#67e8f9;--c-mod:#fdba74;--c-global:#999;
   --sidebar-w:260px;--header-h:56px;
 }
@@ -68,6 +68,82 @@ body{background:var(--bg);color:var(--text);font-family:'Outfit',sans-serif;heig
 .mf-status .count{color:var(--green);font-weight:600}
 .credit{font-size:10px;color:var(--text-muted);text-decoration:none;transition:color .15s;border-left:1px solid var(--border);padding-left:14px;margin-left:4px;white-space:nowrap}
 .credit:hover{color:var(--text-dim)}
+/* Panel view: the Artemis front panel in SVG (src/panel.ts) */
+.panel-wrap{margin:4px 0 14px;overflow-x:auto}
+svg.pn{display:block;width:100%;min-width:900px;max-width:1400px;height:auto;user-select:none;-webkit-user-select:none;font-family:'JetBrains Mono',monospace;touch-action:none}
+.pn-face{fill:#050505;stroke:#1e1e1e}
+.pn-frame{fill:none;stroke:#3a3a3a;stroke-width:1.5}
+.pn-frame.dashed{stroke-dasharray:6 5}
+.pn-title{fill:#e5e5e5;font-size:17px;font-weight:500;letter-spacing:4px;text-anchor:middle}
+.pn-title.pn-sub{font-size:11px;letter-spacing:2px;fill:#aaa}
+.pn-label{fill:#bdbdbd;font-size:10px;font-weight:500;letter-spacing:1px;text-anchor:middle}
+.pn-value{fill:var(--text-muted);font-size:8px;letter-spacing:.5px;text-anchor:middle}
+.pn-hit{fill:transparent;stroke:none;rx:6}
+.pn-track{fill:none;stroke:#222;stroke-width:3;stroke-linecap:round}
+.pn-amount{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round}
+[data-group=lfo1] .pn-amount,[data-group=lfo2] .pn-amount{stroke:var(--c-lfo)}
+[data-group=vcf] .pn-amount{stroke:var(--c-vcf)}
+[data-group=env] .pn-amount{stroke:var(--c-env)}
+[data-group=fx] .pn-amount{stroke:var(--c-fx)}
+[data-group=out] .pn-amount{stroke:var(--c-global)}
+.pn-knob-body{fill:#141414;stroke:#3a3a3a;stroke-width:1.5}
+.pn-knob-cap{fill:#cfcfcf;stroke:#888}
+.pn-pointer{stroke:#111;stroke-width:3;stroke-linecap:round}
+.pn-slot{fill:#000;stroke:#2e2e2e}
+.pn-ticks{stroke:#2e2e2e;stroke-width:1;fill:none}
+.pn-cap{fill:#1b1b1b;stroke:#666}
+.pn-cap-line{stroke:#fff;stroke-width:2}
+.pn-empty .pn-slot,.pn-empty .pn-ticks{opacity:.4}
+.pn-empty .pn-label{fill:#444}
+.pn-led{fill:#262626;stroke:#555}
+.pn-button.lit .pn-led{fill:#ff3b30;stroke:#ff9a90;filter:drop-shadow(0 0 4px rgba(255,59,48,.8))}
+.pn-screen rect{fill:#0b0f14;stroke:#2e2e2e}
+.pn-screen text{fill:#e8eef5;text-anchor:middle}
+.pn-screen .pn-screen-small{font-size:7px;letter-spacing:1px;fill:#8a96a3;text-anchor:start}
+.pn-screen .pn-end{text-anchor:end}
+.pn-screen-big{font-size:28px;font-weight:600}
+.pn-screen-name{font-size:9px;letter-spacing:.5px}
+.pn-ctl[data-action],.pn-ctl[data-input=step]{cursor:pointer}
+.pn-ctl[data-input=drag]{cursor:ns-resize}
+.pn-start{text-anchor:start}
+.pn-lcd{fill:#0b0f14;stroke:#262c33}
+.pn-lcd-text{fill:#cfe3f5;font-size:8.5px;text-anchor:middle;letter-spacing:.3px}
+.pn-cell-label{fill:#8a96a3;font-size:7px;letter-spacing:1px}
+.pn-cell-value{fill:#e8eef5;font-size:12px;font-weight:500;text-anchor:middle}
+.pn-readonly .pn-cell-value{fill:#6b7682}
+.pn-ctl:hover .pn-cell-screen{stroke:#4a5560}
+.pn-wide{stroke:#2e2e2e}
+.pn-routed{fill:var(--c-mod)}
+[data-inert]{opacity:.28;pointer-events:none}
+svg.pn.mod .pn-amount{stroke:var(--c-mod)}
+svg.pn.mod .pn-lcd-text{fill:var(--c-mod)}
+svg.pn.mod [data-group=mod].lit .pn-led{fill:var(--c-mod);stroke:#ffd8b0;filter:drop-shadow(0 0 4px rgba(253,186,116,.8))}
+.pn-screen .pn-screen-mod{fill:var(--c-mod)}
+.pn-ring{fill:none;stroke-width:2}
+.pn-fader .pn-ring{stroke-width:2.5}
+.pn-ring-lfo_1{stroke:var(--c-lfo1)}
+.pn-ring-lfo_2{stroke:var(--c-lfo2)}
+.pn-wave path{fill:none;stroke:#5a5a5a;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.pn-wave.on path{stroke:#fff}
+.pn-title-btn{cursor:pointer}
+.pn-algo-name{fill:var(--c-fx);font-size:10px;letter-spacing:.5px;text-anchor:end}
+.pn-algo-arrow{fill:none;stroke:var(--c-fx);stroke-width:1.5}
+.pn-ctl:hover .pn-wide{stroke:#4a5560}
+.pn-empty .pn-knob-body{opacity:.35}
+.pn-title-btn:hover .pn-title{fill:#fff}
+.pn-title-btn[data-group=lfo1].lit .pn-title{fill:var(--c-lfo1)}
+.pn-title-btn[data-group=lfo2].lit .pn-title{fill:var(--c-lfo2)}
+svg.pn.mod-lfo_1 .pn-amount{stroke:var(--c-lfo1)}
+svg.pn.mod-lfo_1 .pn-lcd-text,svg.pn.mod-lfo_1 .pn-screen .pn-screen-mod{fill:var(--c-lfo1)}
+svg.pn.mod-lfo_2 .pn-amount{stroke:var(--c-lfo2)}
+svg.pn.mod-lfo_2 .pn-lcd-text,svg.pn.mod-lfo_2 .pn-screen .pn-screen-mod{fill:var(--c-lfo2)}
+svg.pn.mod-lfo_1 [data-group=mod].lit .pn-led{fill:var(--c-lfo1);stroke:#fde68a;filter:drop-shadow(0 0 4px rgba(250,204,21,.8))}
+svg.pn.mod-lfo_2 [data-group=mod].lit .pn-led{fill:var(--c-lfo2);stroke:#bfdbfe;filter:drop-shadow(0 0 4px rgba(96,165,250,.8))}
+.pn-ctl:hover .pn-hit{fill:rgba(255,255,255,.035)}
+.pn-ctl:focus{outline:none}
+.pn-ctl:focus-visible .pn-hit{fill:rgba(103,232,249,.07);stroke:var(--cyan);stroke-width:1}
+.panel-note{font-size:12px;color:var(--text-muted);line-height:1.7;max-width:900px}
+.panel-note strong{color:var(--text-dim);font-weight:500}
 .help-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:400;overflow-y:auto;padding:40px 20px}
 .help-overlay.open{display:block}
 .help-modal{max-width:700px;margin:0 auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:36px 40px;position:relative}
@@ -172,11 +248,10 @@ table.data tr.active td{color:var(--text)}
 #fileInput{display:none}
 .src-badge.dirty{background:rgba(253,186,116,.2);color:var(--orange)}
 .detail-header-row{display:flex;align-items:center;gap:10px;margin-bottom:4px}
-.edit-btn{background:none;border:1px solid var(--border-hi);color:var(--text-muted);padding:3px 10px;border-radius:3px;cursor:pointer;font-size:11px;font-family:'JetBrains Mono',monospace;white-space:nowrap;transition:all .15s}
-.edit-btn:hover{border-color:var(--text-muted);color:var(--text)}
-.edit-btn.active{border-color:var(--c-vco);color:var(--c-vco)}
-.detail-name-input{background:var(--surface-2);border:1px solid var(--border-hi);color:var(--text);padding:2px 8px;font-size:18px;font-weight:600;font-family:'Outfit',sans-serif;flex:1;border-radius:3px;letter-spacing:1px;outline:none}
-.detail-name-input:focus{border-color:var(--text-muted)}
+.detail-name-input{background:transparent;border:1px solid transparent;color:var(--text);padding:2px 8px;margin-left:-9px;font-size:20px;font-weight:600;font-family:'Outfit',sans-serif;flex:1;border-radius:3px;letter-spacing:1px;outline:none}
+.detail-name-input:hover{border-color:var(--border-hi)}
+.detail-name-input:focus{border-color:var(--text-muted);background:var(--surface-2)}
+.detail-name-input::placeholder{color:var(--text)}
 .param-slider{flex:1;height:4px;accent-color:var(--c-vco);cursor:pointer;min-width:80px}
 .param-select{background:var(--surface-2);border:1px solid var(--border-hi);color:var(--text);padding:2px 6px;font-size:11px;font-family:'JetBrains Mono',monospace;border-radius:3px;cursor:pointer}
 .param-num{background:var(--surface-2);border:1px solid var(--border-hi);color:var(--text);padding:2px 6px;font-size:11px;font-family:'JetBrains Mono',monospace;width:64px;border-radius:3px}
@@ -242,7 +317,8 @@ table.data tr.active td{color:var(--text)}
   <div class="bank-tabs" id="bankTabs"></div>
   <div class="header-spacer"></div>
   <div class="view-tabs">
-    <div class="view-tab active" data-view="detail" onclick="switchView('detail')">Detail</div>
+    <div class="view-tab" data-view="detail" onclick="switchView('detail')">Detail</div>
+    <div class="view-tab active" data-view="panel" onclick="switchView('panel')">Panel</div>
     <div class="view-tab" data-view="table" onclick="switchView('table')">Table</div>
     <div class="view-tab" data-view="compare" onclick="switchView('compare')">Compare</div>
   </div>
@@ -256,8 +332,8 @@ table.data tr.active td{color:var(--text)}
   <input type="file" id="fileInput" accept=".syx,.SYX" multiple onchange="handleFiles(event)">
   <input type="file" id="libraryInput" accept=".zip" style="display:none" onchange="handleLibraryFile(event)">
   <input type="file" id="packInput" accept=".syx,.SYX" style="display:none" onchange="handlePackFile(event)">
-  <!-- anchors so window-exports test catches edit-mode handlers (rendered dynamically in main.ts) -->
-  <span style="display:none" onclick="toggleEditMode()" onchange="setParam('k','v')" oninput="setPresetName('v')"></span>
+  <!-- anchors so window-exports test catches edit handlers (rendered dynamically in main.ts) -->
+  <span style="display:none" onchange="setParam('k','v')" oninput="setPresetName('v')"></span>
   <span style="display:none" onclick="setPresetStars(1);openLibraryBank('i');renameLibraryBank('i');downloadLibraryBank('i');deleteLibraryBank('i');downloadLibrary()" onchange="setPresetStyle('v');setPresetOrigin('v');setLibraryBankOrigin('i','v')"></span>
 </div>
 
@@ -311,7 +387,7 @@ table.data tr.active td{color:var(--text)}
     <li>On the Artemis, in the global menu, set <strong>PC IN</strong> and <strong>CC IN</strong> to ON.</li>
     <li>In the bottom bar, tick <strong>Follow</strong> and set <strong>CH</strong> to the MIDI channel of your Artemis (any channel works if the Artemis is set to OMNI).</li>
     <li>Select a preset: the Artemis loads the same bank and slot.</li>
-    <li>Click <strong>Edit</strong> and move a slider: the change is sent to the Artemis at once, so you hear it while you play.</li>
+    <li>Move a slider or a knob: the change is sent to the Artemis at once, so you hear it while you play.</li>
   </ol>
   <p class="help-note">An edit made this way only changes the sound currently playing. Press Save on the Artemis to keep it there.</p>
   <p><strong>6. Send a single sound to the Artemis</strong> — select a preset and click <strong>Send Preset</strong>. It is playable at once, but the Artemis screen does not change; press Save on the synth to store it in a slot. <strong>Send Bank</strong> overwrites all 64 presets of a bank on the synth: make a backup first.</p>
@@ -323,7 +399,7 @@ table.data tr.active td{color:var(--text)}
     <tr><td>Green dot</td><td>Bank is loaded</td></tr>
     <tr><td>Cyan <strong>F</strong> badge</td><td>Factory preset bank</td></tr>
     <tr><td>Green <strong>U</strong> badge</td><td>User-loaded bank</td></tr>
-    <tr><td>Orange <strong>●</strong> badge</td><td>Bank has unsaved edits</td></tr>
+    <tr><td>Orange <strong>●</strong> badge</td><td>Bank has edits not yet sent to the Artemis or downloaded</td></tr>
   </table>
 
   <h3>Loading Presets</h3>
@@ -336,16 +412,29 @@ table.data tr.active td{color:var(--text)}
   <h3>Preset Sidebar</h3>
   <ul>
     <li><strong>Filter box</strong> — type to filter by name or play mode.</li>
-    <li><strong>Left-click</strong> a preset to select it and open its detail view.</li>
+    <li><strong>Left-click</strong> a preset to select it; the app opens on the Panel view.</li>
     <li><strong>Right-click</strong> a preset to add it to the compare selection (up to 3).</li>
     <li>Mini bars show cutoff, resonance, attack, and release at a glance.</li>
-    <li>An orange <strong>●</strong> after a preset name means it has been edited but not yet sent or exported.</li>
+    <li>An orange <strong>●</strong> after a preset name means it has been edited but not yet sent to the Artemis (Send Preset or Cmd+S, Send Bank) or downloaded. While any preset has one, the browser asks before you leave the page.</li>
   </ul>
 
   <h3>Detail View</h3>
   <p>Shows all parameters for the selected preset in collapsible cards: VCO, VCF (LP/HP), Envelopes, LFOs, FX (Distortion, Modulation, Delay, Reverb), Seq/Arp, and Global. Click a card header to collapse or expand it.</p>
-  <p><strong>Modulation Matrix</strong> — tabs below the cards show per-source routing (Mod Wheel, Velocity, Aftertouch, CC74, Key Track; plus LFO 1, LFO 2, Amp Env, Filter Env on firmware 1.2.0). An orange dot means that source has active routing.</p>
-  <p><strong>✎ Edit / Done</strong> — click Edit to enter edit mode. Float parameters become sliders, enums become dropdowns, booleans become toggle buttons, and the preset name becomes a text field. Click Done to return to read-only view. Edits are in-memory only until you send or export.</p>
+  <p><strong>Modulation Matrix</strong> — tabs below the cards show per-source routing (Mod Wheel, Velocity, Aftertouch, CC74, Key Track; plus LFO 1, LFO 2, Amp Env, Filter Env on firmware 1.2.0). An orange dot means that source has active routing. To change the amounts, use MOD MATRIX in the Panel view.</p>
+  <p><strong>Editing</strong> — every setting can be changed straight away: sliders for amounts, menus for choices, ON/OFF buttons for switches; click the preset name to rename it. Each edit is saved in the library at once (it is still there after a reload); the orange ● shows it has not yet been sent to the Artemis or downloaded.</p>
+
+  <h3>Panel View</h3>
+  <p>The selected preset on a drawing of the Artemis front panel: every knob, slider and button where it is on the machine. The small screen above each knob and slider shows its value.</p>
+  <ul>
+    <li>Around <strong>WAVE</strong>: sawtooth, square and triangle where they sit on the knob; the nearest is lit.</li>
+    <li><strong>Knobs and sliders</strong> — drag up or down (Shift: fine), or click and use the arrow keys. Double-click one centred on 0 to put it back at 0 (LEVEL: back to 0 dB). <strong>Buttons</strong> — click to step through their values (Shift-click: back).</li>
+    <li><strong>ENV</strong> shows both envelopes side by side: the filter/FM one (FILTER · FM), then the amplitude one (VCA). On the machine they share four sliders, switched with VCA.</li>
+    <li><strong>FX</strong> (below the panel) — each effect has its own five knobs, all shown at once: four settings of its algorithm, then the mix. Click an effect's name bar for its next algorithm (Shift-click: back).</li>
+    <li><strong>MENU</strong> (below the panel) — the settings the Artemis keeps in its menu: play mode, legato, glide, drive, preset level, BPM, instability, amp velocity, delay BPM sync. Click a choice to step it; drag a number. VCO1 TUNE is shown but cannot be changed yet.</li>
+    <li><strong>MOD MATRIX</strong> — click a source (LFO 1, LFO 2, VCA EG, Filter EG, Velocity, Modwheel, Aftertouch, Key Track, CC74): the knobs and sliders now show and set how much it moves each of them, from −100 to +100; double-click one for 0. What the source cannot reach is dimmed. The <strong>LFO 1</strong> and <strong>LFO 2</strong> titles at the top of the panel pick their LFO too. Click anywhere else, or press Esc, to return to the sound (the panel buttons keep the matrix open). An orange dot marks the sources that already move something.</li>
+    <li><strong>LFO rings</strong> — a ring around a knob or slider shows that an LFO moves it: yellow for LFO 1, blue for LFO 2. Hover it to read the amounts.</li>
+  </ul>
+  <p class="help-note">With Follow on, panel edits are sent to the Artemis as you move the controls, except modulation amounts: the Artemis cannot receive those while you play, so use Send Preset to hear them. The sequencer is shown in the Detail view only.</p>
 
   <h3>Table View</h3>
   <p>All 64 presets in a sortable table. Click a column header to sort; click again to reverse. Use the mode filter chips to narrow the list.</p>
@@ -366,6 +455,10 @@ table.data tr.active td{color:var(--text)}
     <li><strong>Mark a purchased pack…</strong> (Library) — choose the <code>.syx</code> file that came with a sound pack you bought and give the pack a name. Its presets are marked Purchased, under that name, wherever they are in your library: a bank that is the pack is marked as a whole, copies in other banks one by one, including presets you have since tweaked. The pack file itself is kept as a library bank.</li>
     <li><strong>Filters</strong> — below the search box, by minimum rating, by style, and by origin or pack name.</li>
     <li><strong>Up / Down arrows</strong> — select the previous or next preset of the list, as filtered. With Follow ticked, the Artemis changes preset too.</li>
+    <li><strong>Cmd+S</strong> (Ctrl+S) — send the selected preset to the Artemis, like Send Preset; its orange ● goes away. Edits are already saved in the library as you make them. Press Save on the Artemis to store the sound in a slot.</li>
+    <li><strong>Cmd+Z</strong> (Ctrl+Z) — undo the latest edit of the preset; again to go further back. A drag is undone in one step.</li>
+    <li><strong>Cmd+0</strong> (Ctrl+0) — return the preset to its last saved state (as loaded, sent or downloaded); Cmd+Z takes this back. The history lasts until the page is reloaded.</li>
+    <li><strong>Cmd+D</strong> (Ctrl+D) — duplicate the preset into the next free slot of its bank (one holding the init sound) and send it to the Artemis; then press Save on the Artemis and choose the slot the status line names. With Follow on, the Artemis is already on it.</li>
   </ul>
 
   <h3>MIDI Bar</h3>
@@ -381,7 +474,7 @@ table.data tr.active td{color:var(--text)}
   <p>The coloured dot next to each section label turns green when a port is selected and connected.</p>
 
   <h3>Export</h3>
-  <p><strong>Download All</strong> exports every loaded bank as a <code>.zip</code> containing one <code>.syx</code> file per bank, including any in-memory edits.</p>
+  <p><strong>Download All</strong> exports every loaded bank as a <code>.zip</code> containing one <code>.syx</code> file per bank, including any edits.</p>
 </div>
 </div>
 

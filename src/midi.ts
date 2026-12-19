@@ -174,8 +174,9 @@ function clearEchoBuffer(): void {
   if (midiTimeout) { clearTimeout(midiTimeout); midiTimeout = null; }
 }
 
-export async function sendPreset(preset: ArtemisPreset): Promise<void> {
-  if (!midiOutput) { setStatus('Select a MIDI output port first.'); return; }
+/** Send one preset to the Artemis; true once it is sent. */
+export async function sendPreset(preset: ArtemisPreset): Promise<boolean> {
+  if (!midiOutput) { setStatus('Select a MIDI output port first.'); return false; }
   const messages = splitSyxMessages(buildSyx([preset]));
   setStatus(`Sending preset... (${messages.length} messages)`);
   isSending = true;
@@ -185,6 +186,7 @@ export async function sendPreset(preset: ArtemisPreset): Promise<void> {
       await delay(INTER_MESSAGE_DELAY_MS);
     }
     setStatus('Preset sent — it is playable now, but the Artemis display does not change. Press Save on the Artemis to see its name and keep it.');
+    return true;
   } finally {
     isSending = false;
     clearEchoBuffer();
@@ -230,8 +232,9 @@ export function sendControlChange(cc: number, value: number, channel: number): v
   setStatus(`Artemis: CC <span class="count">${cc}</span> = <span class="count">${value}</span> (channel ${channel}).`);
 }
 
-export async function sendBank(bankLetter: BankLetter, presets: ArtemisPreset[]): Promise<void> {
-  if (!midiOutput) { setStatus('Select a MIDI output port first.'); return; }
+/** Send a whole bank to the Artemis; true once it is sent. */
+export async function sendBank(bankLetter: BankLetter, presets: ArtemisPreset[]): Promise<boolean> {
+  if (!midiOutput) { setStatus('Select a MIDI output port first.'); return false; }
   const messages = splitSyxMessages(buildBankSyx(bankLetter, presets));
   isSending = true;
   try {
@@ -241,6 +244,7 @@ export async function sendBank(bankLetter: BankLetter, presets: ArtemisPreset[])
       await delay(INTER_MESSAGE_DELAY_MS);
     }
     setStatus(`Bank ${bankLetter} sent. Artemis will prompt you to choose a destination slot.`);
+    return true;
   } finally {
     isSending = false;
     clearEchoBuffer();

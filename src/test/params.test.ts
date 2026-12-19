@@ -107,6 +107,15 @@ describe('applyParamEdit on nested settings', () => {
 });
 
 describe('paramRange', () => {
+  it('is -1 to 1 for the amount of a modulation source, whatever its target', () => {
+    expect(paramRange('mod:lfo_1:lpf_cut')).toEqual([-1, 1]);
+    expect(paramRange('mod:velocity:delays_generic.param_1')).toEqual([-1, 1]);
+  });
+
+  it('is 30 to 300 for the BPM, as the machine sets it', () => {
+    expect(paramRange('bpm')).toEqual([30, 300]);
+  });
+
   it('is 0 to 1 for most parameters', () => {
     expect(paramRange('lpf_cut')).toEqual([0, 1]);
     expect(paramRange('delays.bbd.feedback')).toEqual([0, 1]);

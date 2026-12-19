@@ -11,6 +11,7 @@ Browse, search, compare, and import/export presets. Receive presets live over We
 - **Bank browser** — 8 banks (A–H), auto-loads factory presets on open
 - **Preset sidebar** — searchable, with play mode badges and mini parameter sparklines
 - **Detail view** — collapsible cards for VCO, VCF, envelopes, LFOs, FX, sequencer/arp
+- **Panel view** — the preset on a drawing of the Artemis front panel (SVG), with each value on a small screen above its control; the menu settings below it, and the modulation matrix set from the panel controls as on the synth; Follow sends each move to the synth
 - **Library** — banks received from the Artemis or loaded from files are kept in the browser under a name, beyond the eight tabs; one-file backup and restore (.zip); a bank exported again by the Artemis updates its copy and keeps stars, styles and origins
 - **Stars, styles and origin** — rate presets from 1 to 5, give them a style (guessed from the sound by default), mark them Factory / Personal / Purchased, filter and sort on all three
 - **Modulation matrix** — 9 sources: mod wheel, velocity, aftertouch, CC74, key track, plus LFO 1, LFO 2 and both envelopes on firmware 1.2.0

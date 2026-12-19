@@ -19,7 +19,7 @@ Never implement a function before its test exists.
 - `npm run test:watch` — vitest watch (interactive dev mode)
 
 ## Architecture
-Pure functions (parser, classifier, schema, params, fx, dump, library, pack, sync, program, cc, ports, browser, navigation, sysex-builder) live in `src/` and are fully unit-tested.
+Pure functions (parser, classifier, schema, params, fx, dump, library, pack, sync, program, cc, panel, modmatrix, ports, browser, navigation, shortcuts, history, duplicate, sysex-builder) live in `src/` and are fully unit-tested.
 Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-tested — verify manually via `npm run dev`.
 
 ## Key Files
@@ -35,10 +35,16 @@ Browser-API-dependent code (midi.ts, library-store.ts, main.ts) is not unit-test
 - `src/pack.ts` — soundDifferences, findInPack, markFromPack: recognising a purchased pack's presets (pure)
 - `src/sync.ts` — planUpdate, applyUpdate: updating the library copy of a machine bank received again (pure)
 - `src/program.ts` — recallMessages(bank, slot, channel): Bank Select + Program Change to recall a preset on the machine (pure)
-- `src/cc.ts` — ccForParam(base, path): the MIDI CC that carries an edit to the machine (pure)
+- `src/cc.ts` — ccForParam(base, path): the MIDI CC that carries an edit to the machine; paramChoices, effectSliderPaths (pure)
+- `src/modmatrix.ts` — modAmount, applyModEdit, parseModPath: the modulation matrix, addressed as `mod:<source>:<target>` (pure)
+- `src/panel.ts` — renderPanel(preset, state, opts): the preset drawn as the front panel in SVG; panelControls, nextChoice, drag/position helpers (pure)
 - `src/ports.ts` — artemisPortId(ports): the Artemis among the MIDI ports (pure)
 - `src/browser.ts` — browserWarning(info): the message for a browser that cannot reach the Artemis (pure)
 - `src/navigation.ts` — stepSlot(visible, current, direction): arrow-key moves in the filtered preset list (pure)
+- `src/shortcuts.ts` — isSaveShortcut, isUndoShortcut, isRevertShortcut, isDuplicateShortcut: Cmd/Ctrl+S, Z, 0 and D (pure)
+- `src/duplicate.ts` — isFreeSlot, freeSlot, duplicateInBank: Cmd+D, a preset copied into a free slot (init sound) of its bank (pure)
+- `src/init-sound.ts` — INIT_BASE: the sound of an unused factory slot
+- `src/history.ts` — recordEdit, undo, revert, markSaved: a preset's edit history for Cmd+Z and Cmd+0 (pure)
 - `src/library-store.ts` — IndexedDB / localStorage persistence of the library (browser API)
 - `src/midi.ts` — Web MIDI state and handlers (browser API)
 - `src/main.ts` — UI rendering and app wiring (browser API)

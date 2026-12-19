@@ -15,7 +15,15 @@ import {
 import type { LibraryBank, PresetMeta, PresetOrigin, PresetSource, Workspace } from './library';
 import { markFromPack } from './pack';
 import { stepSlot } from './navigation';
+import { isSaveShortcut, isUndoShortcut, isRevertShortcut, isDuplicateShortcut } from './shortcuts';
+import { duplicateInBank } from './duplicate';
+import { BANK_SETTLE_MS } from './program';
+import { createHistory, recordEdit, undo, revert, markSaved, isSaved } from './history';
+import type { EditHistory } from './history';
 import { ccForParam } from './cc';
+import { renderPanel, nextChoice, controlPosition, valueAtPosition, dragPosition, keepsModSource, defaultValue } from './panel';
+import { parseModPath, modAmount, applyModEdit, hasRouting } from './modmatrix';
+import type { PanelState } from './panel';
 import { browserWarning } from './browser';
 import { planUpdate, applyUpdate, isLossy, updateSummary } from './sync';
 import type { UpdatePlan, SlotRef } from './sync';
@@ -37,13 +45,14 @@ const BANK_LETTERS: BankLetter[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 let activeBank: BankLetter | null = null;
 let activePresetIdx = 0;
-let currentView: ViewName = 'detail';
+let currentView: ViewName = 'panel';
 let compareSelection: number[] = [];
 let sortCol: number | null = null;
 let sortDir = 1;
 let filterMode: string | null = null;
 let activeModTab: ModSource = 'mod_wheel';
-let editMode = false;
+/** The modulation source whose amounts the panel view shows, if any. */
+let panelState: PanelState = { modSource: null };
 const DIRTY_BANKS = new Set<BankLetter>();
 const DIRTY_PRESETS = new Set<string>(); // keys: "A:3"
 
@@ -56,9 +65,37 @@ let libraryError: string | null = null;
 /** Set while the guided backup of the whole machine is running: the banks received so far. */
 let backupReceived: Set<BankLetter> | null = null;
 
+/** The edits made to each preset in this session, for Cmd+Z and Cmd+0. */
+const HISTORIES = new WeakMap<ArtemisPreset, EditHistory>();
+function historyOf(p: ArtemisPreset): EditHistory {
+  let h = HISTORIES.get(p);
+  if (!h) HISTORIES.set(p, h = createHistory());
+  return h;
+}
+/** The presets of these banks are saved as they are now: Cmd+0 comes back to this. */
+function markHistoriesSaved(presets: Array<ArtemisPreset | undefined>): void {
+  for (const p of presets) { const h = p && HISTORIES.get(p); if (h) markSaved(h, p!); }
+}
+
 function clearDirtyBank(letter: BankLetter): void {
   DIRTY_BANKS.delete(letter);
   for (const k of DIRTY_PRESETS) { if (k.startsWith(`${letter}:`)) DIRTY_PRESETS.delete(k); }
+}
+
+/** Edits are no longer pending once they have gone to the Artemis or into a downloaded file. */
+function markBanksSaved(letters: BankLetter[]): void {
+  for (const l of letters) markHistoriesSaved(BANKS[l] ?? []);
+  letters.forEach(clearDirtyBank);
+  renderBankTabs();
+  renderSidebar();
+}
+
+function markPresetSent(letter: BankLetter, slot: number): void {
+  markHistoriesSaved([BANKS[letter]?.[slot]]);
+  DIRTY_PRESETS.delete(`${letter}:${slot}`);
+  if (![...DIRTY_PRESETS].some(k => k.startsWith(`${letter}:`))) DIRTY_BANKS.delete(letter);
+  renderBankTabs();
+  renderSidebar();
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +244,16 @@ function persist(bank: LibraryBank): void {
   }, 400));
 }
 
+/** Save at once the banks waiting for their delayed save: the page is being hidden or closed. */
+function flushSaves(): void {
+  for (const [id, timer] of pendingSaves) {
+    clearTimeout(timer);
+    pendingSaves.delete(id);
+    const bank = LIBRARY.get(id);
+    if (bank) saveBank(bank).then(() => { libraryError = null; }, reportLibraryError);
+  }
+}
+
 function reportLibraryError(e: unknown): void {
   libraryError = e instanceof Error ? e.message : String(e);
   console.warn('Artemis Explorer: library storage failed', e);
@@ -353,11 +400,11 @@ function midiNote(n: number): string {
 
 /**
  * One parameter line. `path` locates the value inside `base` (`delays.bbd.time`
- * for effect settings); `null` makes the line read-only even in edit mode.
+ * for effect settings); `null` makes the line read-only.
  */
 function paramRow(key: string, val: unknown, color: string, path: string | null = key): string {
   const name = NAMES[key] ?? key.replace(/_/g, ' ');
-  if (editMode && path !== null && !READ_ONLY_PARAMS.has(path)) {
+  if (path !== null && !READ_ONLY_PARAMS.has(path)) {
     const kind = paramKind(path, val);
     let control: string;
     if (kind === 'boolean') {
@@ -413,7 +460,6 @@ function chooseBank(letter: BankLetter): void {
 }
 
 function switchBank(letter: BankLetter): void {
-  editMode = false;
   activeBank = letter;
   activePresetIdx = 0;
   compareSelection = [];
@@ -545,12 +591,12 @@ function followEdit(base: PresetBase, path: string): void {
 }
 
 function selectPreset(i: number): void {
-  editMode = false;
   activePresetIdx = i;
   lastCcSent = '';
   recallActivePreset();
   renderSidebar();
   if (currentView === 'detail') renderDetail();
+  else if (currentView === 'panel') renderPanelView();
   else document.querySelectorAll('table.data tr').forEach((tr, idx) => {
     if (idx > 0) tr.classList.toggle('active', idx - 1 === i);
   });
@@ -584,6 +630,7 @@ function renderView(): void {
     return;
   }
   if (currentView === 'detail') renderDetail();
+  else if (currentView === 'panel') renderPanelView();
   else if (currentView === 'table') renderTable();
   else renderCompare();
 }
@@ -591,20 +638,14 @@ function renderView(): void {
 // ---------------------------------------------------------------------------
 // Detail view
 // ---------------------------------------------------------------------------
-function renderDetail(): void {
-  const area = document.getElementById('contentArea');
-  if (!area || !activeBank) return;
-  const p = BANKS[activeBank]?.[activePresetIdx];
-  if (!p) return;
+/** Name, stars, style and origin of the selected preset: the top of the Detail and Panel views. */
+function presetHeader(p: ArtemisPreset, letter: BankLetter): string {
   const b = p.base ?? {};
-  const name = presetDisplayName(p, activeBank, activePresetIdx);
+  const name = presetDisplayName(p, letter, activePresetIdx);
   const mode = MODES[b.play_mode ?? ''] ?? b.play_mode ?? '';
 
-  const editBtn = `<button class="edit-btn${editMode ? ' active' : ''}" onclick="toggleEditMode()">${editMode ? 'Done' : '✎ Edit'}</button>`;
-  const titleHtml = editMode
-    ? `<input class="detail-name-input" type="text" value="${escHtml(p.name ?? '')}" placeholder="Preset name" oninput="setPresetName(this.value)">`
-    : `<div class="detail-title">${escHtml(name)}</div>`;
-  const meta = metaFor(activeBank, activePresetIdx);
+  const titleHtml = `<input class="detail-name-input" type="text" value="${escHtml(p.name ?? '')}" placeholder="${escHtml(name)}" title="Preset name" oninput="setPresetName(this.value)">`;
+  const meta = metaFor(letter, activePresetIdx);
   const stars = meta?.stars ?? 0;
   const starsHtml = '<div class="stars" title="Rate this preset — click the current rating again to clear it">' +
     [1, 2, 3, 4, 5].map(n => `<span class="star${n <= stars ? ' on' : ''}" onclick="setPresetStars(${n})">★</span>`).join('') +
@@ -613,14 +654,23 @@ function renderDetail(): void {
     `<option value="">Auto · ${escHtml(presetStyle(p, null))}</option>` +
     STYLES.map(s => `<option value="${escHtml(s)}"${meta?.style === s ? ' selected' : ''}>${escHtml(s)}</option>`).join('') +
     '</select>';
-  const bankSource = tabLibraryBank(activeBank) ?? { origin: 'factory' as PresetOrigin };
+  const bankSource = tabLibraryBank(letter) ?? { origin: 'factory' as PresetOrigin };
   const originHtml = `<select class="style-select" title="Origin" onchange="setPresetOrigin(this.value)">` +
     `<option value="">${bankSource.origin ? `Bank · ${escHtml(sourceLabel(bankSource))}` : 'Origin unknown'}</option>` +
     ORIGINS.map(o => `<option value="${o}"${meta?.origin === o ? ' selected' : ''}>${escHtml(meta?.origin === o ? sourceLabel(meta) : ORIGIN_LABELS[o])}</option>`).join('') +
     '</select>';
   const seqKind = sequenceKind(p);
   const seqNote = seqKind ? ` · ${seqKind === 'Arp' ? 'Arpeggio' : 'Sequence'} stored` : '';
-  let html = `<div class="detail-header"><div class="detail-header-row">${titleHtml}${editBtn}${starsHtml}${styleHtml}${originHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} ${seqNote} · Right-click presets in sidebar to compare</div></div><div class="detail-grid">`;
+  return `<div class="detail-header"><div class="detail-header-row">${titleHtml}${starsHtml}${styleHtml}${originHtml}</div><div class="detail-subtitle" id="detailSubtitle">${mode} · BPM ${(b.bpm ?? 120).toFixed(0)} · Drive: ${b.drive_mode ?? 'Off'} ${seqNote} · Right-click presets in sidebar to compare</div></div>`;
+}
+
+function renderDetail(): void {
+  const area = document.getElementById('contentArea');
+  if (!area || !activeBank) return;
+  const p = BANKS[activeBank]?.[activePresetIdx];
+  if (!p) return;
+  const b = p.base ?? {};
+  let html = presetHeader(p, activeBank) + '<div class="detail-grid">';
 
   for (const s of SECTIONS) {
     let rows = '';
@@ -681,7 +731,7 @@ function renderDetail(): void {
   for (const src of MOD_SOURCES) {
     const modData = p[src];
     if (!modData) continue;
-    const has = hasModData(modData);
+    const has = hasRouting(p, src);
     html += `<div class="mod-tab ${src === activeModTab ? 'active' : ''}" onclick="setModTab('${src}')">${MOD_LABELS[src]}${has ? '<span class="dot"></span>' : ''}</div>`;
   }
   html += '</div>';
@@ -689,18 +739,6 @@ function renderDetail(): void {
   if (currentMod) html += renderModGrid(currentMod);
   html += '</div>';
   area.innerHTML = html;
-}
-
-function hasModData(obj: unknown): boolean {
-  if (typeof obj !== 'object' || obj === null) return false;
-  for (const v of Object.values(obj as Record<string, unknown>)) {
-    if (typeof v === 'object' && v !== null) {
-      for (const v2 of Object.values(v as Record<string, unknown>)) {
-        if (typeof v2 === 'number' && Math.abs(v2) > 0.001) return true;
-      }
-    } else if (typeof v === 'number' && Math.abs(v) > 0.001) return true;
-  }
-  return false;
 }
 
 function renderModGrid(mod: unknown): string {
@@ -722,6 +760,157 @@ function renderModGrid(mod: unknown): string {
   }
   html += '</div>';
   return html;
+}
+
+// ---------------------------------------------------------------------------
+// Panel view: the preset on a drawing of the Artemis front panel
+// ---------------------------------------------------------------------------
+function activePreset(): ArtemisPreset | undefined {
+  return activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
+}
+
+function renderPanelView(): void {
+  const area = document.getElementById('contentArea');
+  const p = activePreset();
+  if (!area || !activeBank || !p) return;
+  area.innerHTML = presetHeader(p, activeBank) +
+    '<div class="panel-wrap" id="panelWrap"></div><p class="panel-note" id="panelNote"></p>';
+  refreshPanel();
+}
+
+const PANEL_NOTE = 'Drag a knob, slider or menu value up or down (hold Shift for fine moves), or click it and use the arrow keys; double-click one centred on 0 to put it back at 0; click a button to step through its values (Shift-click: back). The ENV sliders show the filter/FM envelope, then the VCA one; the <strong>FX</strong> strip gives each effect its own knobs: click an effect\'s name bar for its next algorithm (Shift-click: back). Pick a source in <strong>MOD MATRIX</strong> (or click the <strong>LFO 1</strong> / <strong>LFO 2</strong> title) to set its amounts with the knobs and sliders. A coloured ring marks what an LFO moves: yellow for LFO 1, blue for LFO 2. <strong>Cmd+Z</strong> undoes an edit, <strong>Cmd+0</strong> returns the preset to its last saved state.';
+const PANEL_MOD_NOTE = 'The knobs and sliders now show how much the chosen source moves each of them, from −100 to +100 (drag; double-click for 0); what it cannot reach is dimmed. Click anywhere else, or press Esc, to return to the sound. <strong>The Artemis cannot receive modulation amounts while you play:</strong> Follow does not send them, use <strong>Send Preset</strong> to hear them.';
+
+/** Redraw the panel alone, keeping the keyboard focus on the control that had it. */
+function refreshPanel(): void {
+  const wrap = document.getElementById('panelWrap');
+  const p = activePreset();
+  if (!wrap || !activeBank || !p) return;
+  const focused = (document.activeElement as HTMLElement | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+  const key = focused ? focused.dataset['path'] ?? focused.dataset['action'] : undefined;
+  wrap.innerHTML = renderPanel(p, panelState, {
+    slot: `${activeBank}${String(activePresetIdx + 1).padStart(2, '0')}`,
+    name: presetDisplayName(p, activeBank, activePresetIdx),
+  });
+  const note = document.getElementById('panelNote');
+  if (note) note.innerHTML = panelState.modSource ? PANEL_MOD_NOTE : PANEL_NOTE;
+  if (key) {
+    const again = Array.from(wrap.querySelectorAll<SVGElement>('.pn-ctl'))
+      .find(el => el.dataset['path'] === key || el.dataset['action'] === key);
+    again?.focus();
+  }
+}
+
+/** The value a panel control moves: a setting of `base`, or a modulation amount. */
+function storedValue(path: string): unknown {
+  const p = activePreset();
+  const mod = parseModPath(path);
+  if (mod) return p ? modAmount(p, mod.source, mod.target) : undefined;
+  let v: unknown = p?.base;
+  for (const k of path.split('.')) v = (v as Record<string, unknown> | undefined)?.[k];
+  return v;
+}
+
+/** The panel buttons that change what the panel shows, and the algorithm knob. */
+function panelAction(action: string, step: 1 | -1): void {
+  if (action.startsWith('mod:')) {
+    const source = action.slice(4) as NonNullable<PanelState['modSource']>;
+    panelState = { ...panelState, modSource: panelState.modSource === source ? null : source };
+  } else if (action.startsWith('algorithm:')) {
+    stepChoice(`${action.slice('algorithm:'.length)}.typ`, step);
+    return;
+  }
+  refreshPanel();
+}
+
+/** Return the panel's knobs and sliders to the sound. */
+function leaveModMatrix(): void {
+  panelState = { ...panelState, modSource: null };
+  refreshPanel();
+}
+
+function stepChoice(path: string, step: 1 | -1): void {
+  const base = activePreset()?.base;
+  const next = base ? nextChoice(base, path, step) : null;
+  if (next !== null) setParam(path, String(next));
+}
+
+function movePanelControl(path: string, position: number): void {
+  const value = valueAtPosition(path, position);
+  if (value !== storedValue(path)) setParam(path, String(value));
+}
+
+/** A knob or slider being dragged: where it is, and where the pointer was. */
+let panelDrag: { path: string; position: number; y: number } | null = null;
+
+function initPanelInput(): void {
+  document.addEventListener('pointerdown', e => {
+    const ctl = (e.target as Element | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+    if (e.button !== 0) return;
+    // A click anywhere but on an amount or a panel button leaves the mod matrix.
+    if (panelState.modSource && document.getElementById('panelWrap') && !keepsModSource(ctl ? ctl.dataset : null)) {
+      leaveModMatrix();
+      return;
+    }
+    if (!ctl) return;
+    const { path, action, input } = ctl.dataset;
+    if (action) { e.preventDefault(); panelAction(action, e.shiftKey ? -1 : 1); return; }
+    if (!path) return;
+    e.preventDefault();
+    ctl.focus();
+    if (input === 'step') { stepChoice(path, e.shiftKey ? -1 : 1); return; }
+    panelDrag = { path, position: controlPosition(path, storedValue(path)), y: e.clientY };
+    document.getElementById('panelWrap')?.setPointerCapture(e.pointerId); // the wrapper outlives each redraw
+  });
+  document.addEventListener('pointermove', e => {
+    if (!panelDrag) return;
+    // Step from the last position, so pressing or releasing Shift mid-drag does not jump.
+    panelDrag.position = dragPosition(panelDrag.position, e.clientY - panelDrag.y, e.shiftKey);
+    panelDrag.y = e.clientY;
+    movePanelControl(panelDrag.path, panelDrag.position);
+  });
+  const endDrag = () => { panelDrag = null; };
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  // A double-click returns a knob or slider centred on 0 (or the level, to 0 dB) to its default.
+  document.addEventListener('dblclick', e => {
+    const ctl = (e.target as Element | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+    const path = ctl?.dataset['input'] === 'drag' ? ctl.dataset['path'] : undefined;
+    const value = path ? defaultValue(path) : null;
+    if (path && value !== null && storedValue(path) !== value) setParam(path, String(value));
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && panelState.modSource && document.getElementById('panelWrap')) {
+      if (document.querySelector('.help-overlay.open')) return;
+      e.preventDefault();
+      leaveModMatrix();
+      return;
+    }
+    const ctl = (e.target as Element | null)?.closest?.('#panelWrap .pn-ctl') as SVGElement | null;
+    if (!ctl || e.altKey || e.ctrlKey || e.metaKey) return;
+    const { path, action, input } = ctl.dataset;
+    const press = e.key === 'Enter' || e.key === ' ';
+    if (action) {
+      if (press) { e.preventDefault(); panelAction(action, e.shiftKey ? -1 : 1); }
+      return;
+    }
+    if (!path) return;
+    if (input === 'step') {
+      if (press) { e.preventDefault(); stepChoice(path, e.shiftKey ? -1 : 1); }
+      return;
+    }
+    const small = e.shiftKey ? 0.001 : 0.01;
+    const moves: Record<string, (pos: number) => number> = {
+      ArrowUp: pos => pos + small, ArrowRight: pos => pos + small,
+      ArrowDown: pos => pos - small, ArrowLeft: pos => pos - small,
+      PageUp: pos => pos + 0.1, PageDown: pos => pos - 0.1, Home: () => 0, End: () => 1,
+    };
+    const move = moves[e.key];
+    if (!move) return;
+    e.preventDefault();
+    movePanelControl(path, Math.max(0, Math.min(1, move(controlPosition(path, storedValue(path))))));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -907,30 +1096,35 @@ async function downloadAll(): Promise<void> {
     if (htmlResp.ok) zip.file('artemis-explorer.html', await htmlResp.text());
   } catch { zip.file('artemis-explorer.html', '<!-- Could not include HTML - save it manually from your browser -->'); }
   saveBlob(await zip.generateAsync({ type: 'blob' }) as Blob, 'artemis-presets.zip');
+  markBanksSaved(loadedBanks);
 }
 
 // ---------------------------------------------------------------------------
 // Preset editing
 // ---------------------------------------------------------------------------
-function toggleEditMode(): void {
-  editMode = !editMode;
-  renderDetail();
-}
-
 function setParam(path: string, raw: string): void {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
   if (!p) return;
   if (!p.base) p.base = {};
   const wasInLibrary = !!tabLibraryBank(activeBank);
   const libraryBank = activeBank ? ensureInLibrary(activeBank) : undefined;
+  recordEdit(historyOf(p), p, path, Date.now());
 
-  applyParamEdit(p.base, path, raw);
-  followEdit(p.base, path);
+  const mod = parseModPath(path);
+  if (mod) applyModEdit(p, mod.source, mod.target, parseFloat(raw)); // no CC carries a modulation amount
+  else {
+    applyParamEdit(p.base, path, raw);
+    followEdit(p.base, path);
+  }
   if (libraryBank) persist(libraryBank);
-  if (!wasInLibrary) renderSidebar(); // the tab now shows a library bank: update its name
 
-  if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
+  const dirtyKey = `${activeBank}:${activePresetIdx}`;
+  const newlyDirty = !DIRTY_PRESETS.has(dirtyKey);
+  if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(dirtyKey); }
   renderBankTabs();
+  // Redraw the list once, not on every slider move: for the preset's dot, and for the
+  // bank name when the tab has just switched to a library bank.
+  if (newlyDirty || !wasInLibrary) renderSidebar();
 
   // Patch subtitle in-place (mode/BPM/Drive may have changed)
   const base = p.base;
@@ -947,18 +1141,62 @@ function setParam(path: string, raw: string): void {
 
   // Redraw the cards when a slider is not what changed: a different effect
   // algorithm has different settings, and a switch must show its new state.
-  if (path.endsWith('.typ') || typeof stored === 'boolean') renderDetail();
+  if (currentView === 'panel') refreshPanel();
+  else if (path.endsWith('.typ') || typeof stored === 'boolean') renderDetail();
 }
 
 function setPresetName(value: string): void {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
   if (!p) return;
+  recordEdit(historyOf(p), p, 'name', Date.now());
   p.name = value || null;
   const libraryBank = activeBank ? ensureInLibrary(activeBank) : undefined;
   if (libraryBank) persist(libraryBank);
   if (activeBank) { DIRTY_BANKS.add(activeBank); DIRTY_PRESETS.add(`${activeBank}:${activePresetIdx}`); }
   renderBankTabs();
   renderSidebar();
+}
+
+/** Cmd+Z: the preset before its latest edit. */
+function undoEdit(): void {
+  const p = activePreset();
+  const h = p && HISTORIES.get(p);
+  const before = h ? undo(h) : null;
+  if (!before) return void setMidiStatus('Nothing to undo on this preset.');
+  restorePreset(p!, h!, before);
+  setMidiStatus('Edit undone (Cmd+Z again to go further back).');
+}
+
+/** Cmd+0: the preset as it was last saved (loaded, sent to the Artemis or downloaded). */
+function revertPreset(): void {
+  const p = activePreset();
+  const h = p && HISTORIES.get(p);
+  const saved = h ? revert(h, p!) : null;
+  if (!saved) return void setMidiStatus('This preset has no edit to take back since it was last saved.');
+  restorePreset(p!, h!, saved);
+  setMidiStatus('Preset back to its last saved state (Cmd+Z to take this back).');
+}
+
+/** Put `state` into the active preset in place (the bank keeps the same object), and save it in the library. */
+function restorePreset(p: ArtemisPreset, h: EditHistory, state: ArtemisPreset): void {
+  if (!activeBank) return;
+  for (const k of Object.keys(p)) delete (p as Record<string, unknown>)[k];
+  Object.assign(p, state);
+  const libraryBank = ensureInLibrary(activeBank);
+  if (libraryBank) persist(libraryBank);
+  const key = `${activeBank}:${activePresetIdx}`;
+  if (isSaved(h, p)) {
+    DIRTY_PRESETS.delete(key);
+    if (![...DIRTY_PRESETS].some(k => k.startsWith(`${activeBank}:`))) DIRTY_BANKS.delete(activeBank);
+  } else { DIRTY_PRESETS.add(key); DIRTY_BANKS.add(activeBank); }
+  renderBankTabs();
+  renderSidebar();
+  renderView();
+}
+
+function setMidiStatus(text: string): void {
+  const el = document.getElementById('midiStatus');
+  if (el) el.textContent = text;
 }
 
 // ---------------------------------------------------------------------------
@@ -1083,6 +1321,7 @@ function downloadLibraryBank(id: string): void {
   if (!bank) return;
   const file = buildManifest([bank]).banks[0]!.file;
   saveBlob(new Blob([buildSyx(bank.presets) as BlobPart], { type: 'application/octet-stream' }), file);
+  markBanksSaved(tabsShowing(bank));
 }
 
 async function deleteLibraryBank(id: string): Promise<void> {
@@ -1153,6 +1392,7 @@ async function downloadLibrary(): Promise<void> {
   zip.file(MANIFEST_FILE, JSON.stringify(manifest, null, 1));
   const day = new Date().toISOString().slice(0, 10);
   saveBlob(await zip.generateAsync({ type: 'blob' }) as Blob, `artemis-library-${day}.zip`);
+  markBanksSaved(BANK_LETTERS.filter(l => tabLibraryBank(l)));
 }
 
 async function handleLibraryFile(e: Event): Promise<void> {
@@ -1263,10 +1503,45 @@ function setModTab(src: ModSource): void {
 // ---------------------------------------------------------------------------
 // Send to Artemis
 // ---------------------------------------------------------------------------
+/**
+ * Cmd+D: copy the preset into the first free slot of its bank (one holding the
+ * init sound), select it, and send it to the Artemis's temporary memory. The
+ * machine has no message to write one slot, so the status says which slot to
+ * pick when pressing Save there; with Follow on, the Artemis is already on it.
+ */
+async function duplicateActivePreset(): Promise<void> {
+  const letter = activeBank;
+  if (!letter || !activePreset()) return void setMidiStatus('No preset selected.');
+  const bank = ensureInLibrary(letter);
+  if (!bank) return;
+  const slot = duplicateInBank(bank, activePresetIdx);
+  const machine = machineLetter(bank) ?? letter;
+  if (slot === null) {
+    return void setMidiStatus(`Bank ${machine} has no free slot (one holding the init sound): nothing was duplicated.`);
+  }
+  persist(bank);
+  DIRTY_BANKS.add(letter);
+  DIRTY_PRESETS.add(`${letter}:${slot}`);
+  renderBankTabs();
+  selectPreset(slot); // with Follow on, the Artemis moves to the free slot
+  const where = `${machine}${String(slot + 1).padStart(2, '0')}`;
+  const sendBtn = document.getElementById('sendPresetBtn') as HTMLButtonElement | null;
+  if (!sendBtn || sendBtn.disabled) {
+    return void setMidiStatus(`Duplicated into ${where}. To store it on the Artemis, select its MIDI output, use Send Preset, then press Save there and choose ${where}.`);
+  }
+  if (follow.on) await new Promise(resolve => setTimeout(resolve, BANK_SETTLE_MS + 100)); // let the recall land first
+  const copy = BANKS[letter]?.[slot];
+  if (copy && await sendPreset(copy)) {
+    markPresetSent(letter, slot);
+    setMidiStatus(`Duplicated into ${where} and sent to the Artemis. Press Save on the Artemis and choose ${where} to store it there.`);
+  }
+}
+
 async function sendCurrentPreset(): Promise<void> {
   const p = activeBank ? BANKS[activeBank]?.[activePresetIdx] : undefined;
-  if (!p) { document.getElementById('midiStatus')!.textContent = 'No preset selected.'; return; }
-  await sendPreset(p);
+  if (!p || !activeBank) { document.getElementById('midiStatus')!.textContent = 'No preset selected.'; return; }
+  const letter = activeBank, slot = activePresetIdx;
+  if (await sendPreset(p)) markPresetSent(letter, slot);
 }
 
 async function sendCurrentBank(): Promise<void> {
@@ -1275,7 +1550,8 @@ async function sendCurrentBank(): Promise<void> {
     document.getElementById('midiStatus')!.textContent = `Bank ${activeBank} is incomplete: a bank needs 64 presets. Nothing was sent.`;
     return;
   }
-  await sendBank(activeBank, BANKS[activeBank]!);
+  const letter = activeBank;
+  if (await sendBank(letter, BANKS[letter]!)) markBanksSaved([letter]);
 }
 
 // ---------------------------------------------------------------------------
@@ -1290,7 +1566,7 @@ Object.assign(window, {
   selectOutputPort, sendCurrentPreset, sendCurrentBank,
   loadFactoryBank, downloadAll, handleFiles,
   setModTab,
-  toggleEditMode, setParam, setPresetName,
+  setParam, setPresetName,
   setPresetStars, setPresetStyle, setPresetOrigin, setLibraryBankOrigin,
   toggleLibrary, openLibraryBank, renameLibraryBank, downloadLibraryBank, deleteLibraryBank,
   downloadLibrary, handleLibraryFile, handlePackFile,
@@ -1362,6 +1638,21 @@ if (styleFilterEl) {
 renderBankTabs();
 switchBank('A');
 initFollowControls();
+initPanelInput();
+
+// Edits are saved in the library as they are made; what leaving can still lose is an edit
+// not yet saved (saves wait for the slider to stop), and the browser asks before leaving
+// while presets hold edits not yet sent to the Artemis or downloaded. Browsers show their
+// own wording in that dialog: a page cannot ask its own question there.
+window.addEventListener('beforeunload', e => {
+  const unsaved = pendingSaves.size > 0;
+  flushSaves();
+  if (!unsaved && DIRTY_PRESETS.size === 0 && DIRTY_BANKS.size === 0) return;
+  e.preventDefault();
+  e.returnValue = ''; // older Chromium needs it set to show the dialog
+});
+window.addEventListener('pagehide', flushSaves);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSaves(); });
 
 // Say at once when this browser cannot reach the Artemis.
 {
@@ -1377,7 +1668,7 @@ initFollowControls();
 document.addEventListener('keydown', e => {
   if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const target = e.target as HTMLElement | null;
-  if (target?.closest('input, select, textarea, [contenteditable="true"]')) return; // typing or choosing in a menu
+  if (target?.closest('input, select, textarea, [contenteditable="true"], .pn-ctl')) return; // typing, choosing in a menu, or on a panel control
   if (document.querySelector('.help-overlay.open')) return;
   const items = Array.from(document.querySelectorAll<HTMLElement>('#presetList .preset-item'));
   const next = stepSlot(items.map(el => Number(el.dataset.slot)), activePresetIdx, e.key === 'ArrowDown' ? 1 : -1);
@@ -1386,6 +1677,37 @@ document.addEventListener('keydown', e => {
   if (next === activePresetIdx) return;
   selectPreset(next);
   document.querySelector('#presetList .preset-item.active')?.scrollIntoView({ block: 'nearest' });
+});
+// Cmd+S (Ctrl+S) sends the preset to the Artemis: edits are already kept in the library,
+// so sending is the save left to do. Without the Artemis, say that nothing is lost.
+// Cmd+Z undoes the preset's edits one by one, Cmd+0 returns it to its last saved state.
+// In a text field Cmd+Z is the field's own undo.
+document.addEventListener('keydown', e => {
+  const undoKey = isUndoShortcut(e);
+  if (!undoKey && !isRevertShortcut(e)) return;
+  if (undoKey && (e.target as HTMLElement | null)?.closest?.('input[type=text], input:not([type]), textarea')) return;
+  if (document.querySelector('.help-overlay.open')) return;
+  e.preventDefault(); // Cmd+0 is also the browser's zoom reset
+  if (undoKey) undoEdit(); else revertPreset();
+});
+
+// Cmd+D duplicates the preset into a free slot and sends it to the Artemis.
+document.addEventListener('keydown', e => {
+  if (!isDuplicateShortcut(e) || e.repeat) return;
+  if (document.querySelector('.help-overlay.open')) return;
+  e.preventDefault(); // not the browser's bookmark
+  void duplicateActivePreset();
+});
+
+document.addEventListener('keydown', e => {
+  if (!isSaveShortcut(e)) return;
+  e.preventDefault(); // not the browser's "Save page as"
+  if (e.repeat) return;
+  const sendBtn = document.getElementById('sendPresetBtn') as HTMLButtonElement | null;
+  if (sendBtn && !sendBtn.disabled) { void sendCurrentPreset(); return; }
+  flushSaves();
+  document.getElementById('midiStatus')!.textContent =
+    'Edits are saved in the library as you make them. To send this preset to the Artemis, select its MIDI output port.';
 });
 initMidi();
 restoreLibrary().then(autoLoadBanks);

@@ -55,6 +55,8 @@ export function paramKind(path: string, current?: unknown): ParamKind {
 
 /** Lowest and highest value the machine stores for a numeric parameter, as seen in its exports. */
 export function paramRange(path: string): [number, number] {
+  if (path.startsWith('mod:')) return [-1, 1]; // the amount of a modulation source (see modmatrix.ts)
+  if (path === 'bpm') return [30, 300];
   const leaf = leafOf(path);
   if (BIPOLAR_PARAMS.has(leaf)) return [-1, 1];
   if (BIPOLAR_PATHS.has(path)) return [-1, 1];
